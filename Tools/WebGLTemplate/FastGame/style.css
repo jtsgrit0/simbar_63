@@ -420,6 +420,30 @@
 .fast-game .with-pet-manager .order-guest,.fast-game .with-pet-manager .order-patience{font-size:11px}
 .fast-game .with-pet-manager .order-request{font-size:clamp(12px,1.55vw,17px)}
 
+/* The Pet Sounds manager card and individual service actions share one row. */
+.fast-game .css-layer .bottom-order-dialog.pet-order-detached{
+  display:flex;flex-flow:row nowrap !important;justify-content:flex-start;align-items:center;gap:8px;
+  padding:0;border:0;box-shadow:none;background:transparent;backdrop-filter:none;pointer-events:none;
+}
+.fast-game .bottom-order-dialog.pet-order-detached .order-summary.with-pet-manager{
+  width:clamp(238px,35vw,302px);height:108px;min-height:108px;min-width:0;flex:0 1 auto;
+  padding:6px 8px;pointer-events:auto;
+}
+.fast-game .bottom-order-dialog.pet-order-detached .order-dialog-actions button{
+  width:max-content;height:44px;min-height:44px;min-width:44px;max-width:100%;flex:0 1 auto;
+  padding:0 12px;border-radius:8px;white-space:nowrap;font-size:14px;line-height:1.15;
+  pointer-events:auto;box-shadow:0 2px 6px rgba(5,7,15,.5);
+}
+@media (max-width:620px){
+  .fast-game .css-layer .bottom-order-dialog.pet-order-detached{gap:6px}
+  .fast-game .bottom-order-dialog.pet-order-detached .order-summary.with-pet-manager{
+    width:clamp(168px,37vw,222px);padding-inline:4px;column-gap:4px;
+  }
+  .fast-game .bottom-order-dialog.pet-order-detached .order-dialog-actions button{
+    padding:0 8px;white-space:normal;font-size:12px;
+  }
+}
+
 /* Keep the legacy tutorial layout on fine-pointer displays. */
 @media (orientation: landscape) and (pointer: coarse) and (hover: none){
   .fast-game .guide-ref{
