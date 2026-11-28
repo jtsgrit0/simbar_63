@@ -751,3 +751,5 @@
     grid-area:stage;text-align:center;white-space:nowrap;font-size:10px;font-weight:650;line-height:14px;color:#efc38b
   }
 }
+
+.fast-game .css-layer .reaction-card{top:50%;bottom:auto;transform:translateY(-50%)}
