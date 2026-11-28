@@ -616,7 +616,9 @@
   .fast-game .mobile-results .settlement-links button {
     background:transparent;border-color:transparent;min-height:calc(38 * var(--u));padding-inline:calc(4 * var(--u));
   }
-  .fast-game .mobile-results .settlement-links button.settlement-ticket-link {color:#c9bbff}
+  .fast-game .mobile-results .settlement-links button.settlement-ticket-link {
+    min-height:max(34px,calc(38 * var(--u)));padding-inline:calc(8 * var(--u)) calc(10 * var(--u));
+  }
   .fast-game .mobile-results button.settlement-primary {
     min-width:min(calc(145 * var(--u)),100%);color:#172033;background:#f8cf76;border-color:#f8cf76;font-weight:900;
   }
@@ -651,6 +653,31 @@
 .fast-game .desktop-results .desktop-ticket-link {
   margin:7px 0 3px;padding:3px 18px;min-height:42px;color:#ded3ff;
   background:#2a324b;border:1px solid #596688;border-radius:6px;font-size:18px;font-weight:800;
+}
+.fast-game .modal-ref button.settlement-ticket-cta,
+.fast-game .mobile-results .settlement-links button.settlement-ticket-cta {
+  display:inline-flex;align-items:center;justify-content:center;gap:.5em;
+  background:#25213d;border-color:#856cad;color:#e1d2ff;white-space:nowrap;
+}
+.fast-game .modal-ref button.settlement-ticket-cta:hover {background:#332951}
+.fast-game .modal-ref button.settlement-ticket-cta:active {background:#423263}
+.fast-game .modal-ref button.settlement-ticket-cta:focus-visible {outline:2px solid #e1d2ff;outline-offset:2px}
+.settlement-ticket-arrows {
+  display:inline-flex;align-items:center;gap:.18em;padding-inline-end:.16em;
+  pointer-events:none;color:#c2a9f8;
+}
+.settlement-ticket-arrows i {
+  display:block;width:.41em;height:.41em;box-sizing:border-box;
+  border-style:solid;border-color:currentColor;border-width:1.5px 1.5px 0 0;
+  transform:rotate(45deg);
+}
+@media(prefers-reduced-motion:no-preference) {
+  .settlement-ticket-arrows i {animation:simbar-ticket-chevron 1.8s ease-in-out .25s 2}
+  .settlement-ticket-arrows i+i {animation-delay:.41s}
+}
+@keyframes simbar-ticket-chevron {
+  0%,33%,100% {transform:translateX(0) rotate(45deg);color:#c2a9f8}
+  16% {transform:translateX(.17em) rotate(45deg);color:#fff3ff}
 }
 .fast-game .desktop-results:not(.campaign-results) .result-actions {margin:14px 0}
 .fast-game .desktop-results.desktop-ticket {text-align:left;padding:30px 40px;--u:1.38px}
