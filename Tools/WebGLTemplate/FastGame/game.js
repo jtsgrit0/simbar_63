@@ -523,8 +523,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',assets:predec
   const statsRefreshTimer=setInterval(()=>{if(!document.hidden&&ui.liveTab==='music')void playStats.refresh();},60000);
   playStats.resume();
   rebuild();update();world.render(0,worldState());gameLoop.start();
-  // Scene and interactive owner controls have both painted before the host is told ready.
-  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  // The first frame was drawn above. Animation scheduling must not block startup.
 
   const result={g,world,canvas,albumArt,viewMode,root:host,get orientationBlocked(){return orientationBlocked;},destroy(){stopped=true;dayDeskMusic.destroy();mobileSettlement.removeEventListener('change',settlementMediaChanged);if(settlementAudio&&settlementAudio.state!=='closed')void settlementAudio.close().catch(()=>{});gameLoop.destroy();observer.disconnect();host.removeEventListener('click',clickHandler);host.removeEventListener('change',changeHandler);document.removeEventListener('keydown',keyHandler);g.setViewServiceActive(false);g.setViewClosingActive(false);viewMode.destroy();music.destroy();playStats.destroy();clearInterval(statsRefreshTimer);window.removeEventListener('online',statsResume);document.removeEventListener('visibilitychange',statsVisibility);albumArt.destroy();g.save();world.destroy?.();host.remove();}};
   window.simbarGame=g;

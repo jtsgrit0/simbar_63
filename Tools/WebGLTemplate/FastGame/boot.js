@@ -31,6 +31,7 @@ try{
   window.simbarApplication=app;
   migration.pending?.then(r=>{if(r.imported)app.g.importSave(localStorage.getItem(SAVE_KEY));}).catch(()=>{});
   document.getElementById('loading-panel')?.remove();
+  document.getElementById('error-panel').hidden=true;
   shell.dataset.playerState='ready';full.disabled=false;
   const toggle=async()=>{const active=document.fullscreenElement||document.webkitFullscreenElement;try{if(active)await(document.exitFullscreen?.()??document.webkitExitFullscreen?.());else await(shell.requestFullscreen?.()??shell.webkitRequestFullscreen?.());}catch{};app.canvas.focus({preventScroll:true});};
   full.addEventListener('click',toggle);
@@ -38,7 +39,6 @@ try{
   document.addEventListener('fullscreenchange',sync);document.addEventListener('webkitfullscreenchange',sync);
   // The world, live actors, game logic and every essential UI asset exist here.
   // This is not an HTML shell waiting for another engine to initialize.
-  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   window.simbarRuntime='pixel-2d';window.simbarGameReadyAt=performance.now();
   performance.mark('simbar-game-ready');
   const instance={GetMetricsInfo:()=>({pageLoadTimeToFrame1:window.simbarGameReadyAt,gameStartupTime:window.simbarGameReadyAt}),SendMessage(_object,method,value){if(method==='SetLanguage')app.g.act('language',{language:value});}};

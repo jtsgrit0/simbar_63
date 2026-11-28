@@ -24,6 +24,28 @@
     </div>
     <noscript>게임을 실행하려면 JavaScript를 켜 주세요.</noscript>
   </main>
+  <script>
+    (function(){
+      var shell=document.getElementById('game-shell');
+      function startupError(message){
+        if(shell.dataset.playerState!=='loading')return;
+        shell.dataset.playerState='error';
+        document.getElementById('loading-panel').hidden=true;
+        document.getElementById('error-message').textContent=message;
+        document.getElementById('error-panel').hidden=false;
+        window.__simbarReject(new Error(message));
+      }
+      var timeout=setTimeout(function(){
+        startupError('\uac8c\uc784 \ub85c\ub529\uc774 \uc9c0\uc5f0\ub418\uace0 \uc788\uc2b5\ub2c8\ub2e4. / Loading timed out.');
+      },45000);
+      window.simbarPlayerReady.then(function(){clearTimeout(timeout);},function(){clearTimeout(timeout);});
+      document.addEventListener('error',function(event){
+        if(event.target&&event.target.tagName==='SCRIPT'&&/\/boot\.js$/.test(event.target.src)){
+          startupError('\uac8c\uc784 \ud30c\uc77c\uc744 \ubd88\ub7ec\uc624\uc9c0 \ubabb\ud588\uc2b5\ub2c8\ub2e4. / Could not load game files.');
+        }
+      },true);
+    }());
+  </script>
   <script type="module" src="__SIMBAR_RUNTIME__/boot.js"></script>
 </body>
 </html>
