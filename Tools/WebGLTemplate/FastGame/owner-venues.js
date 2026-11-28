@@ -34,3 +34,8 @@ export const AUDIENCE_VENUES=Object.freeze([
       seat('lounge-0',-8.55,6.4,-Math.PI/2),seat('lounge-1',-7,6.4,Math.PI/2),seat('lounge-2',-4.45,6.4,0),seat('lounge-3',-2.95,6.4,Math.PI/2)
     ]),standingSpots:PETSOUNDS_STANDING_SPOTS})
 ]);
+
+export const PET_VIP_SEATS=Object.freeze({
+  'pet-vip-0':Object.freeze({x:-8.55,z:-7.25,feet:Object.freeze([108,376]),depth:391,direction:'BR'}),
+  'pet-vip-1':Object.freeze({x:-5.152,z:-7.128,feet:Object.freeze([217,396]),depth:392,direction:'BL'})
+});

@@ -1,7 +1,7 @@
 /* Presentation of the real room and real game actors. Render timestamps are ms.
  * The HUD-free venue plate is static art; live actor behavior and effects remain
  * in core.js. Employee movement, guest exit, paper debt and rewards are unchanged. */
-import {ownerVenue} from './owner-venues.js';
+import {ownerVenue,PET_VIP_SEATS} from './owner-venues.js';
 import {audienceIdentity,authoredFrame,drawWholePatron} from './patron-models.js';
 import {menuForOwner} from './petsounds-menu.js';
 import {performingRoster,performingFrame,bandPerformanceProfile} from './band-models.js';
@@ -89,7 +89,7 @@ export function pixelStageLightingProfile(state={}){
 
 const PET_UPGRADE_LAYOUT=Object.freeze({
   vip:Object.freeze({x:94,y:311,width:144,height:96,depth:390}),
-  speakers:Object.freeze([Object.freeze({x:555,y:262,width:40,height:47,depth:310}),Object.freeze({x:768,y:328,width:40,height:47,depth:376})])
+  speakers:Object.freeze([Object.freeze({x:555,y:262,width:40,height:47,depth:310,accent:"cyan"}),Object.freeze({x:768,y:328,width:40,height:47,depth:376,accent:"magenta"})])
 });
 
 export function pixelVenueFeatures(state={}){
@@ -240,6 +240,7 @@ export function pixelFacing(actor,role,action,state={}){
   }
   if(role==='barseated')return'BR';
   if(role==='seated'&&actor.waitingSeat)return pixelDirection(Math.sin(finite(actor.facing)),Math.cos(finite(actor.facing)));
+  if(role==='seated'&&state.owner===2&&PET_VIP_SEATS[actor.seatId])return PET_VIP_SEATS[actor.seatId].direction;
   if(role==='seated')return Number(String(actor.id).split('-').at(-1))<4?'FL':'BR';
   const target=(x,z)=>pixelDirection(x-finite(actor.x),z-finite(actor.z));
   if(['highfive','hug','aftershow-wait'].includes(action)&&actor._partner){
@@ -334,12 +335,13 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     const position=[x-EYE[0],y-EYE[1],z-EYE[2]],scale=REF_H/(2*ORTHO);
     return{x:REF_W/2+dot(position,RIGHT)*scale,y:REF_H/2-dot(position,UP)*scale};
   };
-  const seatFor=a=>a.role==='seated'&&!a.moving&&(['idle','sit','drink','listen','sway','cheer'].includes(a.action||'idle')||a.action==='aftershow-wait'&&(!a.layout||a.layout==='original'))?assets.venueMeta?.seatedActors?.[a.seatId||a.id]:null;
+  const seatMeta=a=>assets.venueMeta?.seatedActors?.[a.seatId||a.id]||(assets.venueMeta===originalVenueMeta?PET_VIP_SEATS[a.seatId]:null);
+  const seatFor=a=>a.role==='seated'&&!a.moving&&(['idle','sit','drink','listen','sway','cheer'].includes(a.action||'idle')||a.action==='aftershow-wait'&&(!a.layout||a.layout==='original'))?seatMeta(a):null;
   const actorOffset=a=>{
     const seat=seatFor(a);
     if(seat){const ground=project(finite(a.x),finite(a.z));return{x:seat.feet[0]-ground.x,y:seat.feet[1]-ground.y};}
-    if(a._seatExitOrigin&&assets.venueMeta?.seatedActors?.[a.id]){
-      const origin=a._seatExitOrigin,ground=project(finite(origin.x),finite(origin.z)),feet=assets.venueMeta.seatedActors[a.id].feet;
+    if(a._seatExitOrigin&&seatMeta(a)){
+      const origin=a._seatExitOrigin,ground=project(finite(origin.x),finite(origin.z)),feet=seatMeta(a).feet;
       const weight=1-clamp(Math.hypot(finite(a.x)-finite(origin.x),finite(a.z)-finite(origin.z)),0,1);
       if(weight>0)return{x:(feet[0]-ground.x)*weight,y:(feet[1]-ground.y)*weight};
     }
@@ -749,8 +751,26 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
       p([[4,8],[8,5],[15,4],[22,7],[19,10],[12,8],[6,11]],'#b14c55');
       p([[5,17],[12,19],[21,16],[25,19],[21,24],[12,26],[5,22]],'#661f34');
       p([[7,19],[12,20],[21,18],[20,22],[13,24],[7,22]],'#9e3546');
-      rect(2,12,1,9,'#a06b4a');rect(25,9,1,12,'#9a6743');c.restore();
+      rect(2,12,1,9,'#a06b4a');rect(25,9,1,12,'#9a6743');
+      if(level>=3){
+        p([[3,9],[9,6],[16,6],[23,9],[22,10],[16,7],[9,7],[3,10]],'#e1a56c');
+        p([[5,20],[12,23],[20,21],[20,22],[12,25],[5,21]],'#d99b64');
+        rect(5,28,1,7,'#e5a964');rect(21,29,1,7,'#d39b60');
+      }
+      c.restore();
     };
+    if(level>=3){
+      p([[0,68],[23,47],[141,73],[116,95]],'#402132');
+      p([[2,68],[23,49],[139,73],[116,93]],'#a36e3b');
+      p([[5,68],[24,51],[136,74],[115,91]],'#6f293d');
+      p([[9,68],[26,54],[132,75],[114,89]],'#69273a');
+      for(let i=0;i<6;i++){
+        const x=14+i*17,y=67+Math.round(i*2.7);
+        p([[x,y],[x+3,y-2],[x+8,y],[x+4,y+3]],i%2?'#934743':'#a1604a');
+      }
+      ellipse(c,66,70,23,6,'rgba(244,173,78,.14)');
+      ellipse(c,66,70,14,4,'rgba(253,197,113,.10)');
+    }
     chair(1,28,false);
     p([[32,20],[46,13],[107,35],[97,44],[89,49],[25,28]],'#361d2c');
     p([[33,20],[46,15],[105,35],[96,42],[88,46],[27,27]],'#7b2941');
@@ -767,10 +787,19 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     p([[53,11],[56,11],[58,16],[57,19],[51,17]],'#ffe5a0');
     rect(50,20,10,1,'#f7cd80');
     if(level>=2){p([[78,38],[83,40],[79,43],[74,41]],'#be914f');rect(78,31,3,9,'#764138');rect(79,32,1,7,'#f9be71');}
-    if(level>=3){p([[41,22],[45,23],[43,25],[39,24]],'#efcd89');rect(42,11,2,12,'#f5ba69');rect(42,11,1,3,'#ffe9ad');}
+    if(level>=3){
+      p([[31,26],[43,17],[49,19],[34,28]],'#a95a50');
+      p([[40,29],[87,45],[91,43],[44,28]],'#d7a25c');
+      for(let n=0;n<3;n++){
+        const x=85+n*4,y=35+n;
+        p([[x,y],[x+2,y-1],[x+4,y+1],[x+2,y+2]],'#d9a46c');
+      }
+      p([[41,22],[45,23],[43,25],[39,24]],'#efcd89');rect(42,11,2,12,'#f5ba69');rect(42,11,1,3,'#ffe9ad');
+      ellipse(c,53,19,10,4,'rgba(255,200,112,.12)');
+    }
     chair(108,48,true);
   }
-  function paintPetSpeaker(c,level){
+  function paintPetSpeaker(c,level,accent){
     const p=(pts,color)=>petPixelPoly(c,pts,color);
     const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
     function box(x,y,w,h){
@@ -791,16 +820,30 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     p([[4,39],[26,44],[26,45],[4,40]],'#469cb1');
     rect(9,29,1,1,'#76ddea');
     if(level>=2){rect(21,11,2,1,'#43b4ca');rect(21,13,2,1,'#32859c');rect(9,10,1,1,'#8397a6');}
-    if(level>=3){rect(23,11,1,1,'#a4efee');rect(11,29,1,1,'#8cf3ec');rect(13,29,1,1,'#58bfcc');}
+    if(level>=3){
+      const led=accent==='magenta'?'#e66cc8':'#5de0eb',low=accent==='magenta'?'#b345a2':'#359daf';
+      ellipse(c,20,44,16,2,accent==='magenta'?'rgba(242,70,195,.20)':'rgba(62,226,246,.20)');
+      p([[4,39],[27,44],[27,45],[4,40]],led);
+      p([[4,29],[5,29],[5,40],[4,39]],led);
+      p([[27,34],[28,34],[28,44],[27,45]],led);
+      p([[28,44],[34,40],[34,41],[28,45]],low);
+      p([[7,6],[14,2],[32,7],[30,8],[14,3],[7,7]],'#daa47a');
+      p([[7,7],[8,8],[8,29],[7,28]],low);
+      rect(23,11,1,1,led);
+      for(const [i,h] of [2,4,3,5,4,2].entries()){
+        const x=8+i*2,y=38+Math.floor(i/2);
+        rect(x,y-h,1,h,led);
+      }
+    }
   }
   function drawPetUpgrade(target,feature,where){
-    const key=feature.arrangement+'-'+feature.level;
+    const key=feature.arrangement+'-'+feature.level+(feature.level>=3?where.accent||'':'');
     let sprite=petUpgradeArt.get(key);
     if(!sprite){
       const sample=feature.placements[0];
       sprite=surface(sample.width,sample.height);
       const c=sprite.getContext('2d');
-      if(feature.arrangement==='pet-vip-table')paintPetVip(c,feature.level);else paintPetSpeaker(c,feature.level);
+      if(feature.arrangement==='pet-vip-table')paintPetVip(c,feature.level);else paintPetSpeaker(c,feature.level,where.accent);
       petUpgradeArt.set(key,sprite);
     }
     target.drawImage(sprite,where.x,where.y);

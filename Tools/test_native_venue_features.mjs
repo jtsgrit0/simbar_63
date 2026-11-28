@@ -116,7 +116,10 @@ for(const owner of [0,1,2])for(const level of [1,2,3]){
   if(owner===2){
     const parts=pixelVenueFeatures(state);
     assert.equal(parts[1].arrangement,'pet-front-pa');assert.equal(parts[1].placements.length,2);
-    assert.equal(places[0].args[0],places[1].args[0],'Both stage ends must use the identical speaker size and art');
+    if(level===3){
+      assert.deepEqual(parts[1].placements.map(p=>p.accent),['cyan','magenta']);
+      assert.notEqual(places[0].args[0],places[1].args[0],'Premium speaker accents must differ');
+    }else assert.equal(places[0].args[0],places[1].args[0],'Lower levels retain identical speaker art');
     assert.equal(parts[2].arrangement,'pet-vip-table');assert.equal(parts[2].placements.length,1);
   }
   const venue=['freebird','ff','original'][owner];
