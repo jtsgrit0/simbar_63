@@ -109,9 +109,18 @@ const distinctFeatures=new Set();
 for(const owner of [0,1,2])for(const level of [1,2,3]){
   const state=freeze({...base,owner,upgrades:[level,level,level]}),before=snapshot(state);
   assert.deepEqual(pixelVenueFeatures(state).map(item=>item.id),expectedLevels[level-1]);
-  const draws=featureDraws(render(state));assert.equal(draws.length,3);
+  const drawn=render(state),draws=featureDraws(drawn);
+  assert.equal(draws.length,owner===2?1:3);
+  const places=drawn.filter(draw=>draw.args.length===3&&((draw.args[0].width===40&&draw.args[0].height===47)||(draw.args[0].width===144&&draw.args[0].height===96)));
+  assert.deepEqual(places.map(draw=>draw.args.slice(1)),owner===2?[[555,262],[768,328],[94,311]]:[]);
+  if(owner===2){
+    const parts=pixelVenueFeatures(state);
+    assert.equal(parts[1].arrangement,'pet-front-pa');assert.equal(parts[1].placements.length,2);
+    assert.equal(places[0].args[0],places[1].args[0],'Both stage ends must use the identical speaker size and art');
+    assert.equal(parts[2].arrangement,'pet-vip-table');assert.equal(parts[2].placements.length,1);
+  }
   const venue=['freebird','ff','original'][owner];
-  const expectedCells=expectedLevels[level-1].map(id=>{const item=venueFeatureModels.items[id];return item.variants?.[venue]||item;}).map(cell=>`${cell.column*96},${cell.row*96}`).sort();
+  const expectedCells=expectedLevels[level-1].filter((_,index)=>owner!==2||index===0).map(id=>{const item=venueFeatureModels.items[id];return item.variants?.[venue]||item;}).map(cell=>`${cell.column*96},${cell.row*96}`).sort();
   assert.deepEqual(draws.map(draw=>draw.args.slice(1,3).join(',')).sort(),expectedCells);
   for(const draw of draws){
     assert.deepEqual(draw.args.slice(3,5),[96,96]);distinctFeatures.add(paintedCell(draw).hash);
@@ -126,6 +135,13 @@ for(const owner of [0,1,2])for(const level of [1,2,3]){
   assert.equal(snapshot(state),before,'Rendering a purchased upgrade must preserve saved state');
 }
 assert.equal(distinctFeatures.size,12,'Nine shared upgrades and three genuine FF draught views must be distinct');
+const petArrangement=(state)=>pixelVenueFeatures({...base,owner:2,...state}).filter(x=>x.arrangement);
+assert.deepEqual(petArrangement({upgrades:[0,0,0]}),[]);
+assert.deepEqual(petArrangement({upgrades:[0,1,0]}).map(x=>x.arrangement),['pet-front-pa']);
+assert.deepEqual(petArrangement({upgrades:[0,0,1]}).map(x=>x.arrangement),['pet-vip-table']);
+const petPreview=freeze({upgrades:[0,0,0],visualPreview:{type:'upgrade',index:2}});
+assert.equal(petArrangement(petPreview)[0].preview,true);
+assert.deepEqual(petPreview.upgrades,[0,0,0],'A visual preview is not a facility purchase');
 const eventIds=['open-mic','rock-showcase','fan-festival'];
 for(const owner of [0,1,2])for(const [activeEvent,id] of eventIds.entries()){
   const state=freeze({...base,owner,activeEvent}),before=snapshot(state),features=pixelVenueFeatures(state),draws=featureDraws(render(state));

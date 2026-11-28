@@ -86,11 +86,28 @@ export function pixelStageLightingProfile(state={}){
 
 // Decorative fixtures follow the authored counter/stage/wall pixels. They do
 // not introduce invisible navigation obstacles into the live audience floor.
+
+const PET_UPGRADE_LAYOUT=Object.freeze({
+  vip:Object.freeze({x:94,y:311,width:144,height:96,depth:390}),
+  speakers:Object.freeze([Object.freeze({x:555,y:262,width:40,height:47,depth:310}),Object.freeze({x:768,y:328,width:40,height:47,depth:376})])
+});
+
 export function pixelVenueFeatures(state={}){
   const owner=clamp(state.owner,0,2),upgrades=Array.from({length:3},(_,i)=>clamp(state.upgrades?.[i],0,3)),preview=state.visualPreview;
   if(preview?.type==='upgrade'&&Number.isInteger(preview.index)&&preview.index>=0&&preview.index<3)upgrades[preview.index]=clamp(preview.level??upgrades[preview.index]+1,1,3);
   const anchors=[[[402,211,66,263],[892,308,76,308],[259,244,76,244]],[[252,213,64,308],[896,307,76,307],[111,351,76,351]],[[286,273,70,359],[859,304,76,304],[122,285,76,285]]][owner];
   const result=upgrades.flatMap((level,index)=>level?[{id:['draught','sound','vip'][index]+'-'+level,type:'upgrade',index,level,venue:ownerVenue(owner).key,x:anchors[index][0],y:anchors[index][1],size:anchors[index][2],depth:anchors[index][3],preview:preview?.type==='upgrade'&&preview.index===index}]:[]);
+  if(owner===2){
+    for(const feature of result){
+      if(feature.index===1){
+        feature.arrangement='pet-front-pa';feature.placements=PET_UPGRADE_LAYOUT.speakers;
+        feature.x=feature.placements[0].x;feature.y=feature.placements[0].y;feature.depth=feature.placements[0].depth;
+      }else if(feature.index===2){
+        feature.arrangement='pet-vip-table';feature.placements=[PET_UPGRADE_LAYOUT.vip];
+        feature.x=PET_UPGRADE_LAYOUT.vip.x;feature.y=PET_UPGRADE_LAYOUT.vip.y;feature.depth=PET_UPGRADE_LAYOUT.vip.depth;
+      }
+    }
+  }
   const event=preview?.type==='event'?preview.index:state.activeEvent;
   // Use the gap beside the vocalist, clear of the right-hand floor monitor.
   // The wider banner sits slightly left; authored performers stay in front.
@@ -672,7 +689,11 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     selectVenue(state);background(state);roomLayers();ctx.save();ctx.translate(Math.round(offsetX),offsetY);ctx.imageSmoothingEnabled=false;ctx.drawImage(assets.venue,0,0,REF_W,REF_H);albumCover(ctx,state);endedStage(ctx,state);stageLights(state);const airborne=paper(state,running?dt:0);
     const drawables=occluders.filter(layer=>!layer.actors?.length).map(layer=>({depth:layer.depth,draw:()=>drawLayer(layer,state)}));
     for(const prop of propLayers)drawables.push({depth:prop.depth,draw:()=>drawProp(ctx,prop)});
-    for(const feature of pixelVenueFeatures(state))drawables.push({depth:feature.depth,draw:()=>drawFeature(ctx,feature)});
+    for(const feature of pixelVenueFeatures(state)){
+      if(feature.arrangement){
+        for(const placement of feature.placements)drawables.push({depth:placement.depth,draw:()=>drawPetUpgrade(ctx,feature,placement)});
+      }else drawables.push({depth:feature.depth,draw:()=>drawFeature(ctx,feature)});
+    }
     const models=modelRoster(state);
     for(const actor of state.actors||[]){if(actor.visible===false||models.length&&actor.role==='band')continue;const seat=seatFor(actor);let depth=seat?.depth??actorPoint(actor).y+(actor.action==='surf'?2:0);if(actor.id==='drummer'&&actor.action==='perform'&&assets.venueMeta?.drumForegroundDepth>0)depth=Math.min(depth,assets.venueMeta.drumForegroundDepth-1);drawables.push({depth,draw:()=>{const rearClip=behindRearShelf(actor,state);if(rearClip){ctx.save();ctx.beginPath();ctx.rect(427,0,REF_W-427,REF_H);ctx.clip();}drawActor(actor,state);if(rearClip)ctx.restore();for(const layer of occluders)if(layer.actors?.includes(actor.id)&&((seat&&!layer.rearExit)||(state.phase==='closing'&&(layer.rearExit?actor._rearExitActive:actor._seatExitOrigin&&Math.hypot(actor.x-actor._seatExitOrigin.x,actor.z-actor._seatExitOrigin.z)<1))))drawLayer(layer,state);}});}
     for(const model of models){let depth=modelPoint(model).y;if(model.role==='drummer'&&model.actor.action==='perform'&&assets.venueMeta?.drumForegroundDepth>0)depth=Math.min(depth,assets.venueMeta.drumForegroundDepth-1);drawables.push({depth,draw:()=>drawBandModel(model,state)});}
@@ -685,7 +706,7 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     const w=target.canvas.width,h=target.canvas.height,scale=Math.min((w-8)/REF_W,(h-8)/REF_H),left=(w-REF_W*scale)/2,top=(h-REF_H*scale)/2;
     target.imageSmoothingEnabled=false;target.fillStyle='#1e2632';target.fillRect(0,0,w,h);
     target.drawImage(assets.venue,Math.round(left),Math.round(top),Math.round(REF_W*scale),Math.round(REF_H*scale));
-    target.save();target.translate(left,top);target.scale(scale,scale);for(const prop of propLayers)drawProp(target,prop);for(const feature of pixelVenueFeatures(state))drawFeature(target,feature);albumCover(target,state);endedStage(target,state);target.restore();
+    target.save();target.translate(left,top);target.scale(scale,scale);for(const prop of propLayers)drawProp(target,prop);for(const feature of pixelVenueFeatures(state)){if(feature.arrangement){for(const placement of feature.placements)drawPetUpgrade(target,feature,placement);}else drawFeature(target,feature);}albumCover(target,state);endedStage(target,state);target.restore();
     const models=modelRoster(state);
     for(const actor of state.actors||[]){
       if(actor.visible===false||models.length&&actor.role==='band')continue;
@@ -697,6 +718,94 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     }
     for(const model of models){const p=modelPoint(model),x=Math.round(left+p.x*scale-1.5),y=Math.round(top+p.y*scale-1.5);target.fillStyle='#111721';target.fillRect(x-1,y-1,5,5);target.fillStyle='#65dbef';target.fillRect(x,y,3,3);}
   }
+
+  const petUpgradeArt=new Map();
+  function petPixelPoly(c,points,color){
+    const top=Math.min(...points.map(p=>p[1])),bottom=Math.max(...points.map(p=>p[1]));
+    c.fillStyle=color;
+    for(let y=top;y<bottom;y++){
+      const scan=y+.5,edges=[];
+      for(let i=0;i<points.length;i++){
+        const [ax,ay]=points[i],[bx,by]=points[(i+1)%points.length];
+        if((ay<=scan&&scan<by)||(by<=scan&&scan<ay))edges.push(ax+(bx-ax)*(scan-ay)/(by-ay));
+      }
+      edges.sort((a,b)=>a-b);
+      for(let i=0;i+1<edges.length;i+=2){
+        const l=Math.round(edges[i]),r=Math.round(edges[i+1]);if(r>l)c.fillRect(l,y,r-l,1);
+      }
+    }
+  }
+  function paintPetVip(c,level){
+    const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
+    const p=(pts,color)=>petPixelPoly(c,pts,color);
+    const chair=(x,y,right)=>{
+      c.save();c.translate(x,y);if(right){c.translate(28,0);c.scale(-1,1);}
+      ellipse(c,13,35,12,3,'rgba(20,11,19,.28)');
+      p([[3,21],[7,22],[6,36],[4,37]],'#371e28');
+      p([[20,23],[23,23],[23,37],[21,38]],'#371e28');
+      rect(5,27,1,8,'#926343');rect(21,30,1,6,'#926343');
+      p([[1,9],[5,4],[12,2],[21,3],[27,8],[27,23],[20,27],[7,25],[3,22]],'#3b1422');
+      p([[2,8],[5,4],[14,2],[21,4],[25,7],[24,16],[18,20],[8,18],[3,15]],'#83283b');
+      p([[4,8],[8,5],[15,4],[22,7],[19,10],[12,8],[6,11]],'#b14c55');
+      p([[5,17],[12,19],[21,16],[25,19],[21,24],[12,26],[5,22]],'#661f34');
+      p([[7,19],[12,20],[21,18],[20,22],[13,24],[7,22]],'#9e3546');
+      rect(2,12,1,9,'#a06b4a');rect(25,9,1,12,'#9a6743');c.restore();
+    };
+    chair(1,28,false);
+    p([[32,20],[46,13],[107,35],[97,44],[89,49],[25,28]],'#361d2c');
+    p([[33,20],[46,15],[105,35],[96,42],[88,46],[27,27]],'#7b2941');
+    p([[34,21],[46,16],[104,35],[101,37],[45,18],[32,24]],'#ac4b55');
+    p([[29,27],[90,47],[96,43],[93,48],[89,50],[28,29]],'#b08048');
+    p([[60,28],[75,32],[74,38],[59,35]],'#392616');
+    p([[60,27],[75,31],[74,36],[59,33]],'#d1a756');
+    p([[62,28],[72,31],[71,33],[61,31]],'#f2ce7f');
+    rect(63,29,2,1,'#79502e');rect(67,30,2,1,'#79502e');rect(70,31,1,1,'#79502e');
+    ellipse(c,55,29,7,2,'#6a4330');ellipse(c,55,27,6,2,'#bb874d');
+    rect(54,13,3,15,'#daa85a');rect(55,12,1,13,'#fff1ae');
+    p([[52,9],[57,10],[62,17],[61,22],[50,22],[47,19]],'#a96737');
+    p([[52,9],[57,10],[60,16],[59,20],[50,19],[48,17]],'#f0ae54');
+    p([[53,11],[56,11],[58,16],[57,19],[51,17]],'#ffe5a0');
+    rect(50,20,10,1,'#f7cd80');
+    if(level>=2){p([[78,38],[83,40],[79,43],[74,41]],'#be914f');rect(78,31,3,9,'#764138');rect(79,32,1,7,'#f9be71');}
+    if(level>=3){p([[41,22],[45,23],[43,25],[39,24]],'#efcd89');rect(42,11,2,12,'#f5ba69');rect(42,11,1,3,'#ffe9ad');}
+    chair(108,48,true);
+  }
+  function paintPetSpeaker(c,level){
+    const p=(pts,color)=>petPixelPoly(c,pts,color);
+    const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
+    function box(x,y,w,h){
+      p([[x,y],[x+7,y-4],[x+w+7,y+2],[x+w,y+6],[x,y+1]],'#394653');
+      p([[x,y],[x+w,y+6],[x+w,y+h+6],[x,y+h]],'#171d24');
+      p([[x+w,y+6],[x+w+7,y+2],[x+w+7,y+h+2],[x+w,y+h+6]],'#111720');
+      p([[x+2,y+3],[x+w-2,y+7],[x+w-2,y+h+4],[x+2,y+h-1]],'#26343c');
+      p([[x+2,y+h-2],[x+w-2,y+h+3],[x+w-2,y+h+4],[x+2,y+h-1]],'#57aebf');
+      p([[x+1,y+2],[x+w,y+6],[x+w,y+7],[x+1,y+3]],'#67869a');
+    }
+    ellipse(c,19,44,17,2,'rgba(10,9,19,.26)');
+    box(3,27,25,12);box(7,7,19,22);
+    ellipse(c,16,23,6,6,'#11171f');ellipse(c,16,23,5,5,'#667988');
+    ellipse(c,16,23,4,4,'#222e38');ellipse(c,16,23,2,2,'#101820');
+    ellipse(c,16,13,3,3,'#6c7688');ellipse(c,16,13,2,2,'#25323c');
+    for(let y=32;y<40;y+=2){p([[6,y],[24,y+4],[24,y+5],[6,y+1]],'#394651');}
+    p([[4,29],[5,30],[5,40],[4,39]],'#4696a9');
+    p([[4,39],[26,44],[26,45],[4,40]],'#469cb1');
+    rect(9,29,1,1,'#76ddea');
+    if(level>=2){rect(21,11,2,1,'#43b4ca');rect(21,13,2,1,'#32859c');rect(9,10,1,1,'#8397a6');}
+    if(level>=3){rect(23,11,1,1,'#a4efee');rect(11,29,1,1,'#8cf3ec');rect(13,29,1,1,'#58bfcc');}
+  }
+  function drawPetUpgrade(target,feature,where){
+    const key=feature.arrangement+'-'+feature.level;
+    let sprite=petUpgradeArt.get(key);
+    if(!sprite){
+      const sample=feature.placements[0];
+      sprite=surface(sample.width,sample.height);
+      const c=sprite.getContext('2d');
+      if(feature.arrangement==='pet-vip-table')paintPetVip(c,feature.level);else paintPetSpeaker(c,feature.level);
+      petUpgradeArt.set(key,sprite);
+    }
+    target.drawImage(sprite,where.x,where.y);
+  }
+
   function drawProp(target,prop){target.drawImage(prop.image,prop.x,prop.y,prop.width,prop.height);}
   function drawFeature(target,feature){
     const meta=assets.venueFeatureModels,sheet=assets.venueFeatures,item=meta?.items?.[feature.id];
