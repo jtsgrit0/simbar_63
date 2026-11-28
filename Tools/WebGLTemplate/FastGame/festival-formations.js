@@ -4,6 +4,16 @@ const TAU=2*Math.PI;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const p=(x,z)=>({x,z});
 const mix=(a,b,t)=>p(a.x+(b.x-a.x)*t,a.z+(b.z-a.z)*t);
+const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+const wallPosition=age=>{
+  if(age<4.85)return 0;
+  if(age<6.10)return ((age-4.85)/1.25)**1.45;
+  if(age<6.28)return 1;
+  if(age<6.65)return 1-.30*smooth((age-6.28)/.37);
+  if(age<7.14)return .70+.30*smooth((age-6.65)/.49);
+  if(age<7.35)return 1;
+  return 1-.36*smooth((age-7.35)/.60);
+};
 const heading=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
 const position=a=>p(a.x,a.z);
 const publicPoint=(g,a)=>g._walkable(a,false,false);
@@ -187,20 +197,27 @@ export function tickFormation(g,dt){
     }
   }else{
     const wall=plan.id==='wall';
+    const beat=wall?(age>=5.89&&age<6.28?1:age>=6.96&&age<7.36?2:0):0;
+    let waveX=0,waveZ=0,contacts=0;
     for(const m of group){
       const a=byId.get(m.id),mate=group.find(m2=>m2.row===m.row&&m2.side!==m.side),b=byId.get(mate?.id);
       const arranged=wall?0:m.row===0?0:1.75+(m.row-1)*.88;
       if(age<arranged||!b){a.festivalPose='idle';continue;}
-      const charge=wall?age-5.55:age-arranged-.65;
-      const contact=wall?clamp(charge/1.55,0,1):Math.max(0,Math.sin(Math.max(0,charge)*4.5));
+      const charge=wall?age-4.85:age-arranged-.65;
+      const contact=wall?wallPosition(age):Math.max(0,Math.sin(Math.max(0,charge)*4.5));
       const valid=charge>=0;
-      const recoil=wall?clamp((charge-2.00)/.45,0,1):0;
-      const target=valid?mix(m.goal,m.hit,contact-recoil*.23):m.goal;
-      slide(g,a,target,dt,wall?(valid?4.05:2.65):2.7,{strafe:!valid||wall&&contact<.9});
-      if(distance(a,b)<1.15||wall&&charge>-1&&charge<2.1)a.facing=heading(a,b);
-      const hit=valid&&contact>.62&&(!wall||charge<2.09)&&distance(a,b)<1.05;
+      const target=valid?mix(m.goal,m.hit,contact):m.goal;
+      slide(g,a,target,dt,wall?(valid?4.55:2.65):2.7,{strafe:!valid||wall&&contact<.83});
+      const gap=distance(a,b);
+      if(gap<1.15||wall&&age>4.30&&age<8)a.facing=heading(a,b);
+      const hit=valid&&contact>.62&&(!wall||beat)&&gap<1.05;
+      if(wall&&hit){waveX+=(a.x+b.x)*.5;waveZ+=(a.z+b.z)*.5;contacts++;}
       a.festivalPose=hit?'slam':a.moving?'walk':'idle';
       if(hit||age-arranged>.12)a.festivalAction=plan.id;
+    }
+    if(beat&&contacts>=2&&!(plan.wallBeatMask&beat)){
+      plan.wallBeatMask=(plan.wallBeatMask||0)|beat;
+      (plan.wallWaves??=[]).push({beat,time:g.elapsed,x:waveX/contacts,z:waveZ/contacts});
     }
   }
 }
@@ -233,6 +250,7 @@ export function restoreFormation(g,raw){
     members.push(m);
   }
   const plan={id,members};
+  if(id==='wall')plan.wallBeatMask=(Number(raw.wallBeatMask)||0)&3;
   if(id==='train'){
     if(members.length<3||![-1,1].includes(raw.sign)||!Number.isFinite(raw.progress)||raw.progress<0||raw.progress>30||
       !Number.isFinite(raw.origin)||!Array.isArray(raw.track?.nodes)||raw.track.nodes.length!==81)return false;

@@ -5,8 +5,8 @@ export const Festival=Object.freeze({
   version:1,
   actions:Object.freeze([
     action('slam','\uc2ac\ub7a8','SLAM','\u{1f4a5}',10,40,.15),
-    action('train','\uae30\ucc28\ub180\uc774','TRAIN','\u{1f682}',12,44,.17),
-    action('wall','\uc6d4\uc624\ub370','WALL','\u{1f4a5}',9,45,.18),
+    action('train','\uae30\ucc28','TRAIN','\u{1f682}',12,44,.17),
+    action('wall','\uc6d4\uc624\ub370','WALL','\u{1f9f1}',9,45,.18),
     action('surf','서핑','SURF','≈',9,40,.18),
     action('jump','점프','JUMP','↑',7,24,.13),
     action('horns','락손','ROCK','🤘',8,22,.12),

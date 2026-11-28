@@ -732,9 +732,26 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     if(!layer.stage||!pixelStageLightingEnded(state))return;
     ctx.save();ctx.beginPath();layer.points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.clip();dimStageDeck(ctx);ctx.restore();
   }
+  function drawWallWaves(state){
+    if(!state.wallWaves?.length)return;
+    ctx.save();
+    for(const wave of state.wallWaves){
+      const age=finite(state.elapsed)-wave.time;
+      if(age<0||age>=.72)continue;
+      const q=age/.72,center=project(wave.x,wave.z,.03);
+      ctx.globalAlpha=(1-q)*.78;
+      ctx.strokeStyle=wave.beat===1?'#ff72ce':'#64e9ff';
+      ctx.lineWidth=3-1.5*q;
+      ctx.beginPath();ctx.ellipse(center.x,center.y,9+90*q,4+29*q,0,0,Math.PI*2);ctx.stroke();
+      ctx.globalAlpha=(1-q)*.25;
+      ctx.lineWidth=1;
+      ctx.beginPath();ctx.ellipse(center.x,center.y,14+101*q,6+34*q,0,0,Math.PI*2);ctx.stroke();
+    }
+    ctx.restore();
+  }
   function render(timestamp,state=getState()){
     if(destroyed)return;state=state||{};const now=finite(timestamp,performance.now()),dt=last==null?0:clamp((now-last)/1000,0,.1);last=now;const running=['playing','closing'].includes(state.phase)&&!state.paused;if(running)seconds+=dt;
-    selectVenue(state);background(state);roomLayers();ctx.save();ctx.translate(Math.round(offsetX),offsetY);ctx.imageSmoothingEnabled=false;ctx.drawImage(assets.venue,0,0,REF_W,REF_H);albumCover(ctx,state);endedStage(ctx,state);stageLights(state);const airborne=paper(state,running?dt:0);
+    selectVenue(state);background(state);roomLayers();ctx.save();ctx.translate(Math.round(offsetX),offsetY);ctx.imageSmoothingEnabled=false;ctx.drawImage(assets.venue,0,0,REF_W,REF_H);albumCover(ctx,state);endedStage(ctx,state);stageLights(state);drawWallWaves(state);const airborne=paper(state,running?dt:0);
     const drawables=occluders.filter(layer=>!layer.actors?.length).map(layer=>({depth:layer.depth,draw:()=>drawLayer(layer,state)}));
     for(const prop of propLayers)drawables.push({depth:prop.depth,draw:()=>drawProp(ctx,prop)});
     for(const feature of pixelVenueFeatures(state)){

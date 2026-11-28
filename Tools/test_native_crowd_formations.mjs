@@ -19,6 +19,8 @@ assert.equal(Festival.actions.find(x=>x.id==='slam').cooldown,40);
 assert.equal(Festival.actions.find(x=>x.id==='train').cooldown,44);
 assert.equal(Festival.actions.find(x=>x.id==='wall').cooldown,45);
 assert.equal(Festival.actions.find(x=>x.id==='wall').ko,'\uc6d4\uc624\ub370');
+assert.equal(Festival.actions.find(x=>x.id==='wall').icon,'\u{1f9f1}');
+assert.equal(Festival.actions.find(x=>x.id==='train').ko,'\uae30\ucc28');
 assert(!Festival.actions.some(x=>x.id==='mosh'));
 const legacy=Festival.sanitize({activeId:'mosh',duration:9,remaining:4,globalRemaining:4,cooldowns:{mosh:14,horns:3}});
 assert.equal(legacy.activeId,'');assert.equal(legacy.remaining,0);assert.equal(legacy.cooldowns.train,14);assert.equal(legacy.cooldowns.horns,3);
@@ -38,6 +40,7 @@ for(const owner of [0,1,2]){
     if(id==='wall')assert.equal(plan.members.filter(m=>m.side===-1).length,plan.members.filter(m=>m.side===1).length);
     const states=new Map(),bumped=new Set(),linked=new Set(),paths=new Set();
     let lineCount=0,maxLinks=0,early=0,released=0;
+    const wallBeats=new Map();
     for(let tick=0;tick<Math.ceil((definition.duration+.7)*20);tick++){
       if(tick===40&&seed===1){
         g.act('pause');const prior=structuredClone(g.journey.festival);g.tick(.8);assert.deepEqual(g.journey.festival,prior);
@@ -49,6 +52,7 @@ for(const owner of [0,1,2]){
         g=copy;
       }
       g.tick(.05);
+      for(const wave of g._festivalFormation?.wallWaves||[])wallBeats.set(wave.beat,wave.time);
       const actors=g.actors.filter(a=>participants.includes(a.id)),age=tick*.05;
       assert(g.actors.length>=originalIds.length,'Formation removed a patron');
       for(const a of actors){
@@ -72,7 +76,7 @@ for(const owner of [0,1,2]){
     const debug=JSON.stringify({owner,id,seed,early,bumped:bumped.size,linked:linked.size,lineCount,maxLinks,paths:paths.size,released});
     if(id==='slam'){assert.equal(early,2,debug);assert(bumped.size>=4,debug);}
     if(id==='train'){assert(paths.size>=4&&linked.size>=3&&maxLinks>=2&&released>=3,debug);}
-    if(id==='wall'){assert(lineCount>=Math.max(4,Math.floor(participants.length*.60))&&bumped.size>=4&&released>=4,debug);}
+    if(id==='wall'){assert.deepEqual([...wallBeats.keys()],[1,2],debug);assert(wallBeats.get(2)-wallBeats.get(1)>.65,debug);assert(lineCount>=Math.max(4,Math.floor(participants.length*.60))&&bumped.size>=4&&released>=4,debug);}
     assert.equal(g.festival.activeId,'');assert(g.actors.every(a=>!a.festivalFormation&&!a.festivalContact));
   }
   assert(leaders.size>=2,'Train reused the same leader for every seed');
