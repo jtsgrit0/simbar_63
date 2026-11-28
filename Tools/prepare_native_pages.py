@@ -121,6 +121,23 @@ def assert_separate(source, output):
         raise ValueError("Native source and output folders must be separate.")
 
 
+
+def pinned_runtime_versions(releases, kept):
+    pins=set()
+    for release in kept:
+        manifest=release/"runtime-manifest.json"
+        if not manifest.is_file():
+            continue
+        for row in json.loads(manifest.read_text(encoding="utf8")).get("files",[]):
+            version=row.get("sourceVersion")
+            if version is None:
+                continue
+            if not isinstance(version,str) or not VERSION.fullmatch(version) or not (releases/version).is_dir():
+                raise ValueError("A retained Pages runtime has a missing or invalid art anchor.")
+            pins.add(version)
+    return pins
+
+
 def prepare_native_pages(source=SOURCE, output=PROJECT / "docs", *, template=TEMPLATE,
                          streaming=PROJECT / "Assets/StreamingAssets", retain=2):
     source, output, template = Path(source).resolve(), Path(output).resolve(), Path(template).resolve()
@@ -210,7 +227,11 @@ def prepare_native_pages(source=SOURCE, output=PROJECT / "docs", *, template=TEM
             # An unreadable historical artifact must not block a new release.
             continue
     previous = [path for _, path in sorted(previous, key=lambda entry: entry[0], reverse=True)]
+    keep=previous[:max(0, retain-1)]
+    pinned=pinned_runtime_versions(releases,[release,*keep])
     for old in previous[max(0, retain - 1):]:
+        if old.name in pinned:
+            continue
         resolved = old.resolve()
         if resolved.parent != releases.resolve() or not VERSION.fullmatch(resolved.name):
             raise RuntimeError("Refusing to remove a release outside the native output folder.")

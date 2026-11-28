@@ -17,6 +17,76 @@ EXPECTED_IDS = {f"track_{n:03}" for n in range(1, 6)}
 DISABLED_HOST = b"audio-disabled.invalid"
 
 
+
+def active_runtime(index):
+    boot = re.findall(r'<script\s+type="module"\s+src="FastGame/([0-9a-f]{16})/boot\.js"\s*></script>',index)
+    if not boot:
+        legacy=set(re.findall(r"FastGame/([0-9a-f]{16})/",index))
+        if len(legacy)==1:return next(iter(legacy))
+    if len(boot)!=1:
+        raise ValueError("The published index must identify exactly one active boot runtime.")
+    return boot[0]
+
+
+def verify_runtime_files(source,index,active,manifest,old_host):
+    entries=manifest.get("files",[])
+    if not isinstance(entries,list) or not entries:
+        raise ValueError("Missing runtime entries.")
+    approved_shared=set()
+    shared_map={}
+    anchors={}
+    names=set()
+    for entry in entries:
+        name=entry.get("path")
+        if (not isinstance(name,str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./-]*",name)
+                or any(x in ("",".","..") for x in name.split("/")) or name in names):
+            raise ValueError("Invalid or repeated runtime file path.")
+        names.add(name)
+        version=entry.get("sourceVersion")
+        if version is not None:
+            if (not isinstance(version,str) or not re.fullmatch(r"[0-9a-f]{16}",version)
+                    or version==active or not name.startswith("art/") or name=="art/album-covers.json"
+                    or name.startswith("art/album-covers/")):
+                raise ValueError("Invalid pinned art reference.")
+            if version not in anchors:
+                manifest_path=source/"FastGame"/version/"runtime-manifest.json"
+                if manifest_path.is_symlink():
+                    raise ValueError("A pinned manifest cannot be a symbolic link.")
+                anchor=json.loads(manifest_path.read_text(encoding="utf8"))
+                if anchor.get("version")!=version or anchor.get("algorithm")!="sha256":
+                    raise ValueError("Invalid pinned asset manifest.")
+                anchors[version]={row["path"]:row for row in anchor["files"]}
+            ref=anchors[version].get(name,{})
+            if ref.get("sourceVersion") is not None or any(ref.get(k)!=entry.get(k) for k in ("sha256","bytes")):
+                raise ValueError("Pinned asset must match a direct immutable file.")
+            approved_shared.add((version,name))
+            shared_map[name[4:]]=version
+        else:
+            version=active
+        release=source/"FastGame"/version
+        path=release/name
+        if release.is_symlink() or path.is_symlink() or not path.resolve().is_relative_to(release.resolve()):
+            raise ValueError("Runtime assets must be regular files in their own release.")
+        data=path.read_bytes()
+        if old_host.lower() in data.lower():
+            raise ValueError("Active runtime references the former audio host.")
+        if len(data)!=entry.get("bytes") or hashlib.sha256(data).hexdigest()!=entry.get("sha256"):
+            raise ValueError("Active runtime file failed integrity check.")
+    shell_refs=re.findall(r'FastGame/([0-9a-f]{16})/([A-Za-z0-9_./-]+)',index)
+    if any((v,x) not in approved_shared for v,x in shell_refs if v!=active):
+        raise ValueError("The index references a historical asset not approved by its runtime.")
+    if approved_shared:
+        if "pages-shared-art.js" not in names:
+            raise ValueError("Missing pinned asset routing module.")
+        resolver="const assets=Object.freeze("+json.dumps(dict(sorted(shared_map.items())),separators=(",",":"))+");\n"
+        resolver+='export function artUrl(name,base){const v=Object.prototype.hasOwnProperty.call(assets,name)?assets[name]:null;return new URL(v?"../../"+v+"/art/"+name:name,base);}\n'
+        if (source/"FastGame"/active/"pages-shared-art.js").read_bytes()!=resolver.encode("ascii"):
+            raise ValueError("Pinned asset routing does not match the manifest.")
+        encoded=json.dumps(entries,separators=(",",":"),ensure_ascii=True).encode()
+        if hashlib.sha256(encoded).hexdigest()[:16]!=active:
+            raise ValueError("Compact runtime version must hash the complete logical manifest.")
+
+
 def prepare(source: Path, output: Path) -> None:
     source = source.resolve(strict=True)
     output = output.resolve()
@@ -38,23 +108,12 @@ def prepare(source: Path, output: Path) -> None:
         raise ValueError("The former R2 host is missing or is not valid.")
 
     index = (source / "index.html").read_text(encoding="utf-8")
-    active_versions = set(re.findall(r"FastGame/([0-9a-f]{16})/", index))
-    if len(active_versions) != 1:
-        raise ValueError("The published index must identify one active runtime.")
-    active = next(iter(active_versions))
+    active = active_runtime(index)
     runtime = source / "FastGame" / active
     manifest = json.loads((runtime / "runtime-manifest.json").read_text(encoding="utf-8"))
     if manifest.get("version") != active or manifest.get("algorithm") != "sha256":
         raise ValueError("The active runtime manifest is invalid.")
-    for entry in manifest.get("files", []):
-        path = Path(entry["path"])
-        if path.is_absolute() or ".." in path.parts:
-            raise ValueError("The active runtime contains an invalid manifest path.")
-        data = (runtime / path).read_bytes()
-        if old_host.lower() in data.lower():
-            raise ValueError("The active runtime still references the former audio host.")
-        if len(data) != entry["bytes"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
-            raise ValueError("An active runtime file does not match its manifest.")
+    verify_runtime_files(source, index, active, manifest, old_host)
     if not manifest.get("files"):
         raise ValueError("The active runtime manifest is empty.")
 
