@@ -202,7 +202,7 @@ def prepare_native_pages(source=SOURCE, output=PROJECT / "docs", *, template=TEM
     hints = [f'<link rel="modulepreload" href="{runtime}/{module}">' for module in MODULES]
     hints.append(f'<link rel="preload" as="font" type="font/woff2" crossorigin href="{runtime}/font.woff2">')
     for name in essential_images(source):
-        if (source / "art" / name).is_file():
+        if not name.startswith("audience/whole-patrons-") and (source / "art" / name).is_file():
             hints.append(f'<link rel="preload" as="image" href="{runtime}/art/{html.escape(name, quote=True)}">')
     for name in ESSENTIAL_METADATA:
         if (source / "art" / name).is_file():

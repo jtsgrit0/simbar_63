@@ -10,6 +10,7 @@
   __SIMBAR_ASSET_HINTS__
   <link rel="stylesheet" href="__SIMBAR_STYLESHEET__">
   <link rel="stylesheet" href="__SIMBAR_RUNTIME__/style.css" data-fast-game-style>
+  <style>.loading-card .loading-logo{display:block;width:min(320px,70vw,56vh);height:auto;max-height:25vh;object-fit:contain;margin:0 auto 10px}.loading-card .loading-logo+p{margin:0}</style>
   <script>window.simbarPlayerReady=new Promise((resolve,reject)=>{window.__simbarResolve=resolve;window.__simbarReject=reject});window.simbarPlayerReady.catch(()=>{});</script>
 </head>
 <body>
@@ -19,7 +20,7 @@
       <button id="fullscreen-button" type="button" aria-pressed="false" title="전체 화면 / Full screen" disabled><span aria-hidden="true">⛶</span> <span id="fullscreen-label">전체 화면 / Full screen</span></button>
     </header>
     <div id="game-stage">
-      <div id="loading-panel" role="status"><div class="loading-card"><p class="loading-title">SimBar</p><p>게임을 불러오는 중입니다. / Loading game…</p></div></div>
+      <div id="loading-panel" role="status"><div class="loading-card"><img class="loading-logo" src="__SIMBAR_RUNTIME__/art/branding/simbar-title-logo.png" width="570" height="218" alt="SIMBAR: Indie Live Club Tycoon" fetchpriority="high" draggable="false"><p>게임을 불러오는 중입니다. / Loading game…</p></div></div>
       <section id="error-panel" role="alert" hidden><div class="error-card"><h2>게임을 불러오지 못했습니다.</h2><p id="error-message"></p><button type="button" onclick="location.reload()">다시 시도 / Try again</button></div></section>
     </div>
     <noscript>게임을 실행하려면 JavaScript를 켜 주세요.</noscript>

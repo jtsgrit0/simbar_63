@@ -711,3 +711,43 @@
 .desktop-ticket .settlement-ticket-card.is-deduction {color:#ffaaa3}
 .desktop-ticket .settlement-ticket-card>strong {font-size:calc(min(37,var(--count-font,37)*1.65) * 1px)}
 .desktop-ticket .settlement-ticket-card.is-net>strong {font-size:calc(min(43,var(--count-font,43)*1.65) * 1px)}
+
+.fast-game .reaction-card .reaction-mobile{display:none}
+@media (orientation:landscape) and (pointer:coarse) and (hover:none){
+  .fast-game .css-layer .reaction-card{
+    box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;
+    grid-template-areas:"title timer" "count count" "press press";grid-template-rows:18px 20px 44px;
+    align-items:center;width:116px;height:auto;padding:7px;border:1px solid #a27647;
+    border-radius:7px;box-shadow:0 3px 12px #0008;user-select:none;-webkit-user-select:none
+  }
+  .fast-game .css-layer .reaction-card.guest-mission{
+    grid-template-areas:"title timer" "count count" "press press" "stage stage";
+    grid-template-rows:18px 20px 44px 16px
+  }
+  .fast-game .css-layer .reaction-card.cleanup-mission{border-color:#537f70}
+  .fast-game .css-layer .reaction-card.waiting-mission{border-color:#68737d}
+  .fast-game .css-layer .reaction-card .reaction-desktop,.fast-game .css-layer .reaction-card .reaction-narrative,
+  .fast-game .css-layer .reaction-card .reaction-progress,.fast-game .css-layer .reaction-card .reaction-feedback{display:none}
+  .fast-game .css-layer .reaction-card .reaction-mobile{display:inline}
+  .fast-game .css-layer .reaction-card .reaction-title{
+    grid-area:title;padding:0;min-width:0;font-size:12px;line-height:18px;white-space:nowrap;color:#f5c783
+  }
+  .fast-game .css-layer .reaction-card.cleanup-mission .reaction-title{color:#b1e5ce}
+  .fast-game .css-layer .reaction-card.waiting-mission .reaction-title{color:#c3ced9}
+  .fast-game .css-layer .reaction-card .reaction-clock{
+    grid-area:timer;position:static;width:auto;height:auto;min-width:0;text-align:right;
+    font-size:15px;line-height:18px;letter-spacing:-.035em;font-variant-numeric:tabular-nums
+  }
+  .fast-game .css-layer .reaction-card .reaction-count{
+    grid-area:count;position:static;text-align:center;font-size:12px;line-height:20px;color:#f1e3c9
+  }
+  .fast-game .css-layer .reaction-card .reaction-press{
+    grid-area:press;position:static;width:100%;height:44px;min-height:44px;padding:0;font-size:14px;
+    border:1px solid #a57854;border-radius:5px;background:#795037!important;touch-action:manipulation
+  }
+  .fast-game .css-layer .reaction-card .reaction-press.cleanup{border-color:#458572;background:#285e50!important}
+  .fast-game .css-layer .reaction-card .reaction-press:disabled{border-color:#68737d;background:#293340!important}
+  .fast-game .css-layer .reaction-card .reaction-stage{
+    grid-area:stage;text-align:center;white-space:nowrap;font-size:10px;font-weight:650;line-height:14px;color:#efc38b
+  }
+}
