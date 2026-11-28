@@ -342,7 +342,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',assets:predec
   function pourMarkup(){const p=g.pour;if(!p)return '';return `<section class="pour-ref bottom-service-dock" role="dialog" aria-modal="false" aria-label="${t('Prepare the order','주문 준비')}"><div class="pour-details"><div class="pour-head"><span>${g.menuEntry(p.item)?.isFood?t('PLATE ON THE BEAT','타이밍에 맞춰 플레이팅'):t('HIT THE GOLDEN BEAT','황금 타이밍에 따르세요')}</span><b data-bind="pourClock"></b></div><div class="pour-subtitle">${esc(name(g.menuEntry(p.item)))} / ${t('Green is good. Gold is perfect.','초록은 성공, 금색은 퍼펙트입니다.')}</div></div><div class="pour-controls"><div class="pour-line"><div class="pour-track" data-action="pourStop" role="button" tabindex="0" aria-label="${t('Stop pour','따르기 멈춤')}"><i class="pour-good" style="left:${p.target*100}%;width:${p.goodWidth*100}%"></i><i class="pour-perfect" style="left:${p.target*100}%;width:${p.perfectWidth*100}%"></i><i class="pour-cursor" data-pour-cursor></i></div>${button('pourStop',t('STOP','멈춤'),{},'class="pour-stop"')}</div><div class="pour-help">${t('SPACE / STOP / tap the bar • 3 seconds to pour','SPACE / 멈춤 / 바 터치 • 3초 안에 서빙하세요')}</div></div></section>`;}
   function managerMarkup(manager){
     if(!manager)return '';
-    return `<aside class="pet-order-manager" data-mood="${manager.mood}" aria-label="${t('Pet Sounds floor manager','펫사운즈 홀 매니저')}"><img src="${esc(asset('manager/'+manager.mood+'.png'))}" width="42" height="42" alt="" draggable="false"><span class="pet-manager-line">${esc(manager.line)}</span></aside>`;
+    return `<aside class="pet-order-manager" data-mood="${manager.mood}" aria-label="${t('Pet Sounds floor manager','펫사운즈 홀 매니저')}"><img src="${esc(asset('manager/'+manager.mood+'.png'))}" width="84" height="84" alt="" draggable="false"><span class="pet-manager-line">${esc(manager.line)}</span></aside>`;
   }
   function service(){const o=g.orders[0];if(o)announcedOrders.add(o);if(g.owner===2&&ui.petMenuOpen)return petCatalog();const manager=petOrderManager(g);return `<div class="order-dialog-shade bottom-service-dock"><section class="order-dialog bottom-order-dialog${g.owner===2?' pet-order-compact':''}" id="order-dialog" role="dialog" aria-modal="false" aria-label="${t('Guest order','손님 주문')}"><div class="order-summary${manager?' with-pet-manager':''}">${managerMarkup(manager)}<span class="order-guest">${o?esc(o.name):t('Enjoy the show','공연을 즐겨 주세요')}</span><strong class="order-request">${o?esc(name(g.menuEntry(o.item))):t('No open orders','아직 주문이 없어요')}</strong><span class="order-patience" data-bind="frontPatience"></span></div><div class="order-dialog-actions">${g.owner===2?button('ui:petCatalog',t('MENU','메뉴 보기'),{},'class="pet-menu-open"'):''}${button('prepare',t('PREPARE ORDER / E','주문 준비 / E'),{},o?'':'disabled')}${button('ui:close',t('RETURN TO VENUE','공연장 복귀'),{},'class="order-return"')}</div></section></div>`;}
   function petCatalog(){
@@ -363,7 +363,8 @@ export async function startGame({root,assetsBase='./FastGame/art/',assets:predec
     const width=Math.max(1,Math.min(840,right-left));
     const x=Math.max(left,Math.min(box.width/2-width/2,right-width)),bottom=Math.max(0,box.bottom-nav.bottom),pour=dock.classList.contains('pour-ref');
     const petCatalog=dock.classList.contains('pet-catalog');
-    let height=petCatalog?205:pour?Math.max(108,menu.height):88;
+    const managerOrder=!!dock.querySelector('.order-summary.with-pet-manager');
+    let height=petCatalog?205:pour?Math.max(108,menu.height):managerOrder?108:88;
     if(petCatalog||compact&&pour){
       // Keep the full authored stage clear, including Freebird's front steps.
       const stageBottom={freebird:412,ff:400,original:395}[ownerVenue(g.owner).key]||395;
