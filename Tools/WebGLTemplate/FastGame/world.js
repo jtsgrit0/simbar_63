@@ -131,10 +131,43 @@ export function pixelVenueFeatureStyle(feature={}){
 // borrows an authored raised-hand social pose. Pit drawings stay in the pit.
 // Offsets are only a
 // small body pose: collision paths, feet, orders and serving stay in core.js.
+const formationIds=new Set(['slam','train','wall']);
+const formationMoves=new Set(['walk','reach','slam','idle']);
+const activeFormation=(actor,state)=>state.phase==='playing'&&!state.journey?.floorClosing&&!state.journey?.afterShow?.started&&
+  actor.visible!==false&&!actor.drunkIncident&&actor.role==='guest'&&formationIds.has(actor.festivalFormation);
+
+export function pixelFormationPose(actor={},state={},seconds=0){
+  if(frozenPerformer(actor,state)||!activeFormation(actor,state))return null;
+  const id=actor.festivalFormation,step=formationMoves.has(actor.festivalPose)?actor.festivalPose:'idle';
+  const speed=clamp(finite(actor.animationSpeed,1),.5,1.5);
+  const phase=(hash(actor.id)%997)/997*Math.PI*2,time=Math.max(0,finite(seconds))*speed+phase;
+  const action=step==='slam'?'slam':step==='idle'?'idle':'walk';
+  const bump=step==='slam'?Math.max(0,Math.sin(time*7.2)):0;
+  const side=Math.sin(finite(actor.facing))*RIGHT[0]+Math.cos(finite(actor.facing))*RIGHT[2]>=0?1:-1;
+  const contact=actor.festivalContact;
+  const reach=id==='train'&&step==='reach'&&Number.isFinite(contact?.x)&&Number.isFinite(contact?.z)?contact:null;
+  return {kind:'formation-'+id,formation:id,action,animationSeconds:time,speed,phase,
+    sway:bump*side*.75,bob:-bump*.8,lean:bump*side*.075,lift:0,cheer:false,reach};
+}
+
+export function pixelTrainArmAnchors(follower,target,size=52){
+  const dx=target?.x-follower?.x,dz=target?.y-follower?.y,len=Math.hypot(dx,dz);
+  if(!Number.isFinite(len)||len<1||len>size*.78)return [];
+  const forwardX=dx/len,forwardY=dz/len,acrossX=-forwardY,acrossY=forwardX;
+  return [-1,1].map(side=>{
+    const start={x:follower.x+acrossX*side*size*.1+forwardX*size*.045,y:follower.y-size*.60+acrossY*side*size*.055};
+    const hand={x:target.x+acrossX*side*size*.071-forwardX*size*.07,y:target.y-size*.62+acrossY*side*size*.042};
+    const elbow={x:(start.x+hand.x)/2+acrossX*side*1.3,y:(start.y+hand.y)/2+1.3};
+    return {start,elbow,hand};
+  });
+}
+
 export function pixelFestivalPose(actor={},state={},seconds=0){
   if(frozenPerformer(actor,state))return null;
   if(actor.drunkIncident)return null;
-  if(state.phase!=='playing'||state.journey?.floorClosing||state.journey?.afterShow?.started||actor.visible===false||actor.moving||!['guest','seated','support','surfer'].includes(actor.role))return null;
+  const formation=pixelFormationPose(actor,state,seconds);if(formation)return formation;
+  const carrying=actor.festivalAction==='surf'&&(actor.festivalSupport&&actor.festivalCarryTargetId&&actor.action==='support'||actor.festivalLead&&actor.festivalLiftReady&&actor.action==='surf'&&finite(actor.y)>.05);
+  if(state.phase!=='playing'||state.journey?.floorClosing||state.journey?.afterShow?.started||actor.visible===false||(actor.moving&&!carrying)||!['guest','seated','support','surfer'].includes(actor.role))return null;
   if(['queue','return','arrive','to-stage','exit','escorted','walk'].includes(actor.action))return null;
   let id=actor.festivalRemaining>0?actor.festivalAction:null;
   if(!id&&actor.audienceVersion&&['horns','dance'].includes(actor.behavior))id=actor.behavior;
@@ -238,6 +271,7 @@ export function pixelFacing(actor,role,action,state={}){
     const partner=state.actors?.find(a=>a.id===actor.fightPartner);
     if(partner)return pixelDirection(partner.x-finite(actor.x),partner.z-finite(actor.z));
   }
+  if(activeFormation(actor,state)&&Number.isFinite(actor.facing))return pixelDirection(Math.sin(actor.facing),Math.cos(actor.facing));
   if(role==='barseated')return'BR';
   if(role==='seated'&&actor.waitingSeat)return pixelDirection(Math.sin(finite(actor.facing)),Math.cos(finite(actor.facing)));
   if(role==='seated'&&state.owner===2&&PET_VIP_SEATS[actor.seatId])return PET_VIP_SEATS[actor.seatId].direction;
@@ -250,7 +284,9 @@ export function pixelFacing(actor,role,action,state={}){
   if(action==='mosh')return pixelDirection(-(finite(actor.z)+1.25),finite(actor.x)-5.75);
   if(action==='slam')return target(5.75,-1.25);
   if(action==='support'){
-    const surfer=actor.festivalSupport?state.actors?.find(a=>a.festivalLead):state.actors?.find(a=>a.id==='crowd-surfer');
+    const surfer=actor.festivalSupport
+      ?state.actors?.find(a=>actor.festivalCarryTargetId?a.id===actor.festivalCarryTargetId:a.festivalLead)
+      :state.actors?.find(a=>a.id==='crowd-surfer');
     return target(surfer?.x??6,surfer?.z??-4.25);
   }
   if(action==='queue'){
@@ -504,7 +540,7 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     if(a.drunkIncident==='fight'||a.drunkIncident==='exit')role='guest';
     const pose=pixelAudiencePose(a,state,seconds);
     const frozen=frozenPerformer(a,state);
-    let action=pose.action;if(pose.kind==='cheer'&&action==='highfive'&&!assets.spriteMeta.roles?.[role]?.actions?.highfive)action='idle';if(action==='sweep')action='clean';else if(a.moving&&!frozen&&!['mosh','slam','surf','support'].includes(action))action='walk';
+    let action=pose.action;if(pose.kind==='cheer'&&action==='highfive'&&!assets.spriteMeta.roles?.[role]?.actions?.highfive)action='idle';if(action==='sweep')action='clean';else if(a.moving&&!frozen&&!pose.formation&&!['mosh','slam','surf','support'].includes(action))action='walk';
     const bar=assets.venueMeta?.barRegion;
     if(role==='bartender'&&!a.moving&&bar&&a.x<bar.xMax&&a.z>=bar.zMin&&a.z<=bar.zMax&&['idle','serve'].includes(action))action='idle';
     const active=['playing','closing'].includes(state.phase)&&!frozen;
@@ -528,6 +564,16 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     }else if(atlas){const scale=size/atlas.sh,dw=entry.drawWidth||meta.drawWidth||atlas.sw*scale,dh=size,footX=entry.footX??meta.footX??atlas.sw/2,footY=entry.footY??meta.footY??atlas.sh,dx=Math.round(-footX*dw/atlas.sw),dy=Math.round(-footY*dh/atlas.sh);if(atlas.flip)ctx.scale(-1,1);if(active&&pose.festivalAction==='skank')drawSkankFrame(atlas,dx,dy,Math.round(dw),Math.round(dh),pose);else ctx.drawImage(atlas.sheet,atlas.sx,atlas.sy,atlas.sw,atlas.sh,dx,dy,Math.round(dw),Math.round(dh));if(active&&pose.phoneLight)drawPhoneLight(a,role,action,pose,size,state);}
     else throw new Error('No pixel character atlas entry for '+role);
     ctx.restore();
+    if(active&&pose.reach){
+      const target=actorPoint(pose.reach);
+      const arms=pixelTrainArmAnchors({x:p.x,y:p.y+bob},target,full?52:size);
+      for(const {start,elbow,hand}of arms){
+        ctx.save();ctx.lineJoin='round';ctx.lineCap='round';ctx.beginPath();
+        ctx.moveTo(Math.round(start.x),Math.round(start.y));ctx.lineTo(Math.round(elbow.x),Math.round(elbow.y));ctx.lineTo(Math.round(hand.x),Math.round(hand.y));
+        ctx.lineWidth=3;ctx.strokeStyle='#171825';ctx.stroke();ctx.lineWidth=1.5;ctx.strokeStyle='#9c8679';ctx.stroke();
+        ctx.fillStyle='#d8ad8c';ctx.fillRect(Math.round(hand.x)-1,Math.round(hand.y)-1,2,2);ctx.restore();
+      }
+    }
     if(active&&pose.cheer){ctx.fillStyle='#ffe9ac';ctx.fillRect(Math.round(p.x-9),Math.round(p.y-size+6),1,3);ctx.fillRect(Math.round(p.x+8),Math.round(p.y-size+2),1,3);}
     if(active&&pose.kind==='fight'&&pose.strike){
       const side=pixelFacing(a,role,action,state).endsWith('R')?1:-1,x=Math.round(p.x+side*11),y=Math.round(p.y-size*.51);

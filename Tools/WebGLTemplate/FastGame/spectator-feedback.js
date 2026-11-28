@@ -2,9 +2,10 @@
 // evidence, rather than two fixed rewards for the same button or order count.
 const clamp=(value,min=0,max=1)=>Math.max(min,Math.min(max,Number.isFinite(+value)?+value:min));
 const integer=(value,max=1e6)=>Math.trunc(clamp(value,0,max));
-const ACTIONS=['slam','mosh','surf','jump','horns','airguitar','sing','encore','headbang','dance','skank','flash'];
-const HARD=new Set(['slam','mosh','surf','headbang']);
-const SOCIAL=new Set(['sing','dance','horns','airguitar','skank','flash']);
+const ACTIONS=['slam','train','wall','surf','jump','horns','airguitar','sing','encore','headbang','dance','skank','flash'];
+const HARD=new Set(['slam','wall','surf','headbang']);
+const HISTORY=[...ACTIONS,'mosh'];
+const SOCIAL=new Set(['train','sing','dance','horns','airguitar','skank','flash']);
 const ROLES=new Set(['guest','seated','support','surfer','assisted']);
 const BUSY=new Set(['queue','return','arrive','to-stage','exit','escorted']);
 const MAX_GUESTS=160;
@@ -85,11 +86,11 @@ export const SpectatorFeedback=Object.freeze({
     for(const [id,raw]of Object.entries(value.guests||{}).slice(0,MAX_GUESTS)){
       if(!validId(id)||!raw||typeof raw!=='object')continue;
       const orders=integer(raw.orders),actions={};
-      for(const id of ACTIONS)if(raw.actions?.[id]>0)actions[id]=clamp(raw.actions[id],0,3600);
+      for(const id of HISTORY)if(raw.actions?.[id]>0)actions[id]=clamp(raw.actions[id],0,3600);
       next.guests[id]={orders,serviceTotal:clamp(raw.serviceTotal,0,orders),enjoyedSeconds:clamp(raw.enjoyedSeconds,0,3600),
         frustration:clamp(raw.frustration),discomfort:clamp(raw.discomfort),actions};
     }
-    next.recent=(Array.isArray(value.recent)?value.recent:[]).filter(id=>ACTIONS.includes(id)).slice(-6);
+    next.recent=(Array.isArray(value.recent)?value.recent:[]).filter(id=>HISTORY.includes(id)).slice(-6);
     next.lastSerial=integer(value.lastSerial);next.lastAction=ACTIONS.includes(value.lastAction)?value.lastAction:'';
     next.lastParticipation=clamp(value.lastParticipation);
     next.lastReason=['no-experience','service-good','service-disappointing','wrong-item','timeout','unsafe','participation','poor-fit','waiting','inspection'].includes(value.lastReason)?value.lastReason:'no-experience';
@@ -144,7 +145,7 @@ export const SpectatorFeedback=Object.freeze({
     state.lastParticipation=0;
     const id=context.actionId;
     if(context.musicPlaying!==true||!ACTIONS.includes(id)||!crowdCount)return;
-    const participants=actors.filter(a=>a.festivalAction===id&&!a.moving&&!BUSY.has(a.action));
+    const participants=actors.filter(a=>a.festivalAction===id&&(!a.moving||a.festivalFormation===id||a.festivalCarryTargetId)&&!BUSY.has(a.action));
     if(!participants.length)return;
     const serial=integer(context.actionSerial);
     if(state.lastSerial!==serial||state.lastAction!==id){

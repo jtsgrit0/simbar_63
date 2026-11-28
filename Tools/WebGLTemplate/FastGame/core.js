@@ -8,6 +8,8 @@ import {LaterDesk} from './desk-later.js';
 import {Audience} from './audience.js';
 import {assignPatronModels} from './patron-models.js';
 import {Festival} from './festival.js';
+import {formationAction,canForm,planFormation,startFormation,tickFormation,cancelFormation,snapshotFormation,restoreFormation} from './festival-formations.js';
+import {canCrowdSurf,startCrowdSurf,tickCrowdSurf,clearCrowdSurf,snapshotCrowdSurf,restoreCrowdSurf} from './festival-surf.js';
 import {Inspection} from './inspection.js';
 import {SpectatorFeedback} from './spectator-feedback.js';
 import {ownerVenue,PETSOUNDS_STANDING_SPOTS,PET_VIP_SEATS} from './owner-venues.js';
@@ -133,7 +135,7 @@ export class SimBarGame{
   purchaseGate(type,index){return Booking.isCampaign(this.journey.booking)?Campaign.purchaseGate(type,index,this.state.upgrades[index]+1,this.journey.completedNights):{allowed:true,requiredNights:0};}
   _campaignContext(){return{venueOwner:this.owner,completedNights:this.journey.completedNights,fans:this.state.fans,upgrades:this.state.upgrades,career:this.journey.bookingCareer};}
   _usesAudience(){return Booking.isCampaign(this.journey.booking)&&this.journey.booking.lockedMetrics?.audienceVersion===Audience.version;}
-  _orderGuest(a){return !PET_VIP_SEATS[a.seatId]&&a.visible!==false&&!a.drunkIncident&&!a.festivalLead&&!a.festivalSupport&&!['arrive','to-stage'].includes(a.action)&&(a.id.startsWith('patron-')||a.audienceVersion===Audience.version&&a.role==='guest');}
+  _orderGuest(a){return !PET_VIP_SEATS[a.seatId]&&a.visible!==false&&!a.drunkIncident&&!a.festivalLead&&!a.festivalSupport&&!a.festivalFormation&&!a.festivalCarryTargetId&&!['arrive','to-stage'].includes(a.action)&&(a.id.startsWith('patron-')||a.audienceVersion===Audience.version&&a.role==='guest');}
   goals(){return[this.journey.orders,this.journey.manualPerfects,this.journey.bestCombo];}
   bookingChance(band,premium=0){return Booking.isDesk(this.journey.booking)?0:Booking.chance(this.journey.booking,this.journey.bookingCareer,+band,+premium);}
   bookingFee(band,premium=0){return Booking.isDesk(this.journey.booking)?0:Booking.fee(+band,+premium);}
@@ -171,7 +173,7 @@ export class SimBarGame{
     syncAfterShow(this.journey.afterShow,this.actors);
     Inspection.sync(this.journey.inspection,this.actors);
     this.state.journeyJson=JSON.stringify(this.journey);
-    this.state.native={version:1,seed:this._seed,elapsed:this.elapsed,orders:this.orders,actors:this.actors,crew:this.crew,escort:this.escort,requestTimer:this._requestTimer,selectedItem:this.selectedItem,eventSerial:this._eventSerial};
+    this.state.native={version:1,seed:this._seed,elapsed:this.elapsed,orders:this.orders,actors:this.actors,crew:this.crew,escort:this.escort,requestTimer:this._requestTimer,selectedItem:this.selectedItem,eventSerial:this._eventSerial,formation:snapshotFormation(this),surfPlan:snapshotCrowdSurf(this)};
     return this.state;
   }
   _serializedSave(){
@@ -245,12 +247,36 @@ export class SimBarGame{
         this.escort=n.escort&&this.actors.some(a=>a.id===n.escort.worker)?n.escort:null;
         this._seed=(n.seed>>>0)||this._seed;this.elapsed=clamp(n.elapsed,0,1e8);this._requestTimer=finite(n.requestTimer,3,0,10);const selected=remapPetOrder(this.owner,n.selectedItem);this.selectedItem=this.menuEntry(selected)?selected:0;this._eventSerial=int(n.eventSerial);
       }
+      const active=this.journey.festival;
+      const resumed=formationAction(active.activeId)&&restoreFormation(this,n?.formation);
+      if(formationAction(active.activeId)&&!resumed){
+        active.activeId='';active.remaining=0;active.globalRemaining=0;
+      }
+      for(const a of this.actors){
+        if(a.role==='support'||a.role==='surfer'||['mosh','slam','surf','support'].includes(a.behavior)){
+          if(a.role==='support'||a.role==='surfer')a.role='guest';
+          a.behavior='listen';if(['mosh','slam','surf','support'].includes(a.action))a.action='listen';a.y=0;
+        }
+        const preserve=resumed&&this._festivalFormation.members.some(m=>m.id===a.id);
+        if(!preserve&&(a.festivalFormation||a.festivalCarryTargetId||a.festivalLead||a.festivalSupport)){
+          a.y=0;a.moving=false;a.action='listen';a._path=[];a._pathAt=0;
+        }
+        if(!preserve)for(const k of ['festivalFormation','festivalPose','festivalContact','festivalCarryTargetId','festivalLead','festivalSupport','festivalTarget','festivalLiftReady','festivalLiftElapsed','_festivalRouteRetry'])delete a[k];
+        if(!active.activeId){delete a.festivalAction;delete a.festivalSerial;delete a.festivalRemaining;delete a.festivalDuration;}
+      }
       this.journey.feedback=SpectatorFeedback.sanitize(this.journey.feedback,{session:this.journey.session,owner:this.owner});
       restoreDrunkIncident(this.floor.guestIncident,this.actors);
       restoreAfterShow(this.journey.afterShow,this.actors);
       if(this._applyOwnerLayout()){this._routeOrders();syncAfterShow(this.journey.afterShow,this.actors);}
       restoreDrunkIncident(this.floor.guestIncident,this.actors);
       Inspection.restore(this.journey.inspection,this.actors,this.owner,data.native?.actors);
+      if(active.activeId==='surf'&&!restoreCrowdSurf(this,n?.surfPlan)){
+        active.activeId='';active.remaining=0;active.globalRemaining=0;
+        for(const a of this.actors){
+          if(a.festivalAction!=='surf')continue;
+          for(const k of ['festivalAction','festivalSerial','festivalRemaining','festivalDuration'])delete a[k];
+        }
+      }
       this._fillPetVipSeats();
       if(!this.orders.length&&!restoredEmptyQueue&&this.journey.inProgress&&!this.journey.floorClosing)this._seedOrders();
       if(this.floor.guestSpawned&&(!this.floor.guestComplete||this.actors.some(a=>a.id==='assisted-guest'&&a.visible!==false)))this._ensureGuest();
@@ -460,25 +486,40 @@ export class SimBarGame{
     (id!=='skank'||actor.role==='guest'&&!actor.seat&&!actor.waitingSeat);}
   // The HUD and action execution use the same physical participation test.
   // Playback, active-phase, cooldown and inspection remain separate guards.
-  canFestivalParticipate(id){return this.actors.some(actor=>this._festivalEligible(actor,id));}
+  canFestivalParticipate(id){
+    const definition=Festival.actions.find(a=>a.id===id);
+    if(definition&&(formationAction(id)||id==='surf')&&this.journey.secondsLeft<definition.duration+.25)return false;
+    const eligible=this.actors.filter(actor=>this._festivalEligible(actor,id));
+    if(formationAction(id))return canForm(this,id,eligible);
+    if(id==='surf')return canCrowdSurf(this,eligible);
+    return eligible.length>0;
+  }
   _festivalAction(id){
     if(this.playing&&!this.paused&&this.inspection.freezePerformers){this._say('단속반이 지나가면 호응 액션을 다시 사용할 수 있어요.','Crowd actions will be available after the inspectors leave.',4);return{success:false,code:'inspection_blocked'};}
     if(!this.playing||this.paused||!this.festival.liveAttendance)return{success:false,code:'unavailable'};
     const eligible=this.actors.filter(a=>this._festivalEligible(a,id));
-    // New moves require someone physically able to perform them. Keep the
-    // existing ten actions' historical behavior when the venue is busy.
-    if((id==='skank'||id==='flash')&&!eligible.length)return{success:false,code:'unavailable'};
-    const state=this.journey.festival,result=Festival.begin(state,id);if(!result.success)return result;
+    const state=this.journey.festival;
+    const selected=Festival.actions.find(a=>a.id===id);
+    if(!selected)return{success:false,code:'invalid_festival_action'};
+    if((formationAction(id)||id==='surf')&&this.journey.secondsLeft<selected.duration+.25)return{success:false,code:'unavailable'};
+    if(state.remaining>0||state.globalRemaining>0||state.cooldowns[id]>0)return{success:false,code:'festival_cooldown'};
+    const plan=formationAction(id)?planFormation(this,id,eligible):null;
+    if(formationAction(id)&&!plan||id==='surf'&&!canCrowdSurf(this,eligible,true)
+      ||(id==='skank'||id==='flash')&&!eligible.length)return{success:false,code:'unavailable'};
+    const result=Festival.begin(state,id);if(!result.success)return result;
     state.venueOwner=this.owner;
     const definition=result.action,s=this.state,response=Festival.response(s.satisfaction,s.performance);
     state.arrivalCredit=Math.min(1,state.arrivalCredit+.6*response);
     this._requestTimer=Math.min(this._requestTimer,2.2*this.festival.orderMultiplier);
-    for(const actor of eligible){actor.festivalAction=id;actor.festivalSerial=state.serial;actor.festivalRemaining=state.remaining;actor.festivalDuration=state.duration;}
-    if(id==='surf')this._formFestivalSurf(eligible);
+    if(plan)startFormation(this,plan);
+    else for(const actor of eligible){actor.festivalAction=id;actor.festivalSerial=state.serial;actor.festivalRemaining=state.remaining;actor.festivalDuration=state.duration;}
+    if(id==='surf')startCrowdSurf(this,eligible);
     this._say(definition.ko+'! 호응이 높을수록 칵테일 주문과 현장 관객이 늘어나요.',definition.en+'! A responsive crowd brings more cocktail orders and walk-in guests.');
     return{success:true,code:'festival_started',id};
   }
   _clearFestivalActors(){
+    cancelFormation(this,{disperse:true});
+    clearCrowdSurf(this);
     for(const actor of this.actors){
       if(actor.festivalLead){actor.y=0;if(actor.action==='surf')actor.action='listen';}
       if(actor.festivalSupport&&['support','walk'].includes(actor.action)){
@@ -488,35 +529,15 @@ export class SimBarGame{
       for(const key of ['festivalAction','festivalSerial','festivalRemaining','festivalDuration','festivalLead','festivalSupport','festivalTarget','festivalLiftReady','festivalLiftElapsed','_festivalRouteRetry'])delete actor[key];
     }
   }
-  _formFestivalSurf(eligible){
-    const floor=eligible.filter(a=>a.role==='guest'&&!a.seat&&this._walkable(a,false,true));let best=null;
-    // Keep the regular nearby team; allow a wider search only on an open floor.
-    for(const reach of [2.1,3.25]){
-      for(const lead of floor){
-        const nearest=floor.filter(a=>a!==lead).sort((a,b)=>distance(a,lead)-distance(b,lead)).slice(0,3);
-        if(nearest.length<3||nearest.some(a=>distance(a,lead)>reach))continue;
-        const team=[lead,...nearest];
-        for(let turn=0;turn<8;turn++){
-          const angle=turn*Math.PI/4,slots=[[-.55,-.15],[.55,-.15],[0,.57]].map(([x,z])=>point(lead.x+x*Math.cos(angle)-z*Math.sin(angle),lead.z+x*Math.sin(angle)+z*Math.cos(angle)));
-          if(slots.some(p=>!this._walkable(p,false,true)||this.actors.some(a=>a.visible&&a.role!=='band'&&!team.includes(a)&&distance(a,p)<.43)))continue;
-          const available=nearest.slice(),supporters=slots.map(target=>{
-            available.sort((a,b)=>distance(a,target)-distance(b,target));return{actor:available.shift(),target};
-          });
-          const score=supporters.reduce((sum,member)=>sum+distance(member.actor,member.target),0)+distance(lead,point(5,-2))*.02;
-          if(!best||score<best.score)best={lead,supporters,score};
-        }
-      }
-      if(best)break;
-    }
-    if(!best)return;
-    best.lead.festivalLead=true;best.lead.festivalLiftReady=false;best.lead.festivalLiftElapsed=0;
-    for(const {actor,target}of best.supporters){actor.festivalSupport=true;actor.festivalTarget=target;setRoute(actor,target,this.actors,false);}
-  }
   _festivalTick(dt){
     const state=this.journey.festival;
     Festival.tick(state,dt,this.state.satisfaction,this.state.performance);
     if(!state.activeId)this._clearFestivalActors();
-    else for(const actor of this.actors)if(actor.festivalSerial===state.serial)actor.festivalRemaining=state.remaining;
+    else{
+      for(const actor of this.actors)if(actor.festivalSerial===state.serial)actor.festivalRemaining=state.remaining;
+      if(state.activeId==='surf')tickCrowdSurf(this,dt);
+      else if(formationAction(state.activeId))tickFormation(this,dt);
+    }
     if(state.arrivalCredit<1||state.arrivalRetry>0||this.festival.liveAttendance>=Audience.capacity(this.owner))return;
     state.arrivalRetry=.8;
     const serial=state.arrivalSerial+1,actor=Audience.arrival({owner:this.owner,showId:this.journey.booking?.showId,day:this.journey.day,session:this.journey.session,serial,actors:this.actors,nameSeed:this.journey.guestNameSeed,crowdSeed:this.journey.crowdSeed});
@@ -777,6 +798,7 @@ export class SimBarGame{
     this.phase='results';this.paused=true;this.pauseReason='results';this.orders=[];this.pour=null;this.save();
   }
   _buildActors(savedActors=null){
+    this._festivalFormation=null;clearCrowdSurf(this);
     const make=(id,name,role,x,z,y=0)=>({id,name,role,x,z,y,homeX:x,homeZ:z,targetX:x,targetZ:z,moving:false,action:role==='band'?'perform':'idle',visible:true,facing:0,_path:[],_pathAt:0,_wait:2});
     this.actors=[make('bartender','Jessy Bartender','bartender',-7.3,-.565),make('server','Server','server',-4.2,-.565),make('singer','DP Singer / Dragon Pony','band',5.7,3.5),make('guitarist','RUX Guitarist','band',3.8,4.25),make('bassist','FW Bassist / freewill','band',7.7,4.25),make('drummer','JW Drummer / Julywantsmore','band',5.75,5.55)];
     const bandFacing={singer:-Math.PI/2,guitarist:-Math.PI*.38,bassist:Math.PI*.38,drummer:-Math.PI/2};
@@ -920,7 +942,7 @@ export class SimBarGame{
       this.actors.push(actor);
     }
     if(actor.visible!==false&&!actor.assistedSourceId){
-      const candidates=this.actors.filter(a=>a.role==='guest'&&a.visible!==false&&!a.drunkIncident&&!a.festivalLead&&!a.festivalSupport
+      const candidates=this.actors.filter(a=>a.role==='guest'&&a.visible!==false&&!a.drunkIncident&&!a.festivalLead&&!a.festivalSupport&&!a.festivalFormation&&!a.festivalCarryTargetId
         &&!['queue','return','arrive','to-stage'].includes(a.action)&&!this.orders.some(order=>order.id===a.id));
       candidates.sort((a,b)=>(a.id.startsWith('audience-')?0:1)-(b.id.startsWith('audience-')?0:1)||distance(a,point(-.65,-.25))-distance(b,point(-.65,-.25)));
       const source=candidates[0];
@@ -975,7 +997,7 @@ export class SimBarGame{
     for(const [id,seat] of Object.entries(PET_VIP_SEATS)){
       if(this.actors.some(a=>a.seatId===id&&a.visible!==false))continue;
       const choices=this.actors.filter(a=>a.role==='guest'&&a.visible!==false&&!a.seatId&&!a.seat&&!a.waitingSeat&&!a.drunkIncident
-        &&!a.moving&&!a.festivalLead&&!a.festivalSupport&&!a._partner&&!a.audienceArrival
+        &&!a.moving&&!a.festivalLead&&!a.festivalSupport&&!a.festivalFormation&&!a.festivalCarryTargetId&&!a._partner&&!a.audienceArrival
         &&/^(?:audience-[0-9]+|patron-[0-7])$/.test(a.id)
         &&['idle','listen','sway','cheer','headbang'].includes(a.action)
         &&!this.orders.some(o=>o.id===a.id));
@@ -996,7 +1018,7 @@ export class SimBarGame{
         if(!a._inspectionPose)a._inspectionPose={facing:a.facing,y:a.y||0};
         a.moving=false;if(a.role!=='band'){a.y=0;a.facing=Math.atan2(5.75-a.x,3.5-a.z);}continue;
       }
-      if(a.drunkIncident)continue;
+      if(a.drunkIncident||a.festivalFormation||a.festivalCarryTargetId)continue;
       if(this.crew.includes(a.id)||a.id===this.escort?.worker||a.id==='assisted-guest')continue;
       if(this.closing&&ownsAfterShowActor(this.journey.afterShow,a.id))continue;
       if(this.playing&&a.action==='to-vip'&&PET_VIP_SEATS[a.seatId]){
@@ -1029,7 +1051,7 @@ export class SimBarGame{
         continue;
       }
       if(a.id==='bartender'){this._tickBartender(a,dt);continue;}
-      if(!this.playing&&(a.action==='mosh'||a.action==='slam')){a.action='idle';a.moving=false;}
+
       if(['queue','return','arrive','to-stage'].includes(a.action)){
         if(['return','arrive','to-stage'].includes(a.action)&&(!a._path?.length||a._pathAt>=a._path.length)&&distance(a,point(a.targetX,a.targetZ))>.2){
           a._crowdRetry=Math.max(0,(a._crowdRetry||0)-dt);if(!a._crowdRetry){setRoute(a,point(a.targetX,a.targetZ),this.actors,false);a._crowdRetry=.8;}
@@ -1038,24 +1060,7 @@ export class SimBarGame{
         continue;
       }
       if(a.audienceVersion===Audience.version){this._tickAudience(a,dt);continue;}
-      if(a.role==='guest'&&a.slot<6&&this.playing){
-        // A patron returning from the bar rejoins at their current angle. The
-        // shared clock has advanced while they queued, so its old phase would
-        // otherwise snap them across the pit. The offset travels in native saves.
-        if(a.action!=='mosh'||!Number.isFinite(a._pitPhaseOffset))a._pitPhaseOffset=Math.atan2(a.z+1.25,a.x-5.75)-a.slot*Math.PI/3-this._performanceElapsed*.25;
-        const angle=a.slot*Math.PI/3+this._performanceElapsed*.25+a._pitPhaseOffset;
-        const currentRadius=Math.hypot(a.x-5.75,a.z+1.25),radius=currentRadius+clamp(1.58-currentRadius,-dt*.65,dt*.65);
-        a.x=5.75+Math.cos(angle)*radius;a.z=-1.25+Math.sin(angle)*radius;a.moving=true;a.action='mosh';a.facing=angle+Math.PI/2;
-      }
-      else if(a.role==='guest'&&a.slot<8&&this.playing){
-        const side=a.slot===6?-1:1,separation=.44+Math.abs(Math.sin(this._performanceElapsed*1.6))*.24,goal=point(5.75+side*separation,-1.25);
-        const d=distance(a,goal),step=Math.min(d,dt*.65);
-        if(d>0){a.x+=(goal.x-a.x)*step/d;a.z+=(goal.z-a.z)*step/d;}
-        a.action='slam';a.moving=step>.001;a.facing=side<0?Math.PI/2:-Math.PI/2;
-      }
-      else if(a.role==='surfer'){const t=this._performanceElapsed%24;a.y=this.playing&&t>=2&&t<=18?Math.min(1,(t-2)/2,(18-t)/2)*1.85:0;a.action=a.y>0?'surf':'idle';a.facing=Math.sin(this._performanceElapsed*.8)>.2?-Math.PI/2:Math.PI/2;}
-      else if(a.role==='support'){a.action=this.playing?'support':'idle';const surfer=this.actors.find(v=>v.id==='crowd-surfer');if(surfer)a.facing=Math.atan2(surfer.z-a.z,surfer.x-a.x);}
-      else if(a.role==='guest'&&a.action!=='queue'){
+      if(a.role==='guest'&&a.action!=='queue'){
         if(a._pathAt<a._path.length){if(move(a,dt,1.1,this.actors)){a.action='idle';a._wait=2+this._random()*5;}}
         else{a.moving=false;a._wait-=dt;if(a._wait<=0){const goal=point(1+this._random()*7,-5+this._random()*5.5);if(this._walkable(goal,false,true)&&this._walkable(a,false,true)){a.action='wander';setRoute(a,goal,this.actors,true);}a._wait=3+this._random()*5;}}
       }else{a.moving=false;a.action=this.playing?'serve':'idle';}
@@ -1063,43 +1068,6 @@ export class SimBarGame{
   }
   _tickAudience(a,dt){
     if(!this.playing){a.action='idle';a.moving=false;a.y=0;return;}
-    if(a.festivalAction==='surf'&&a.festivalRemaining>0){
-      if(a.festivalSupport){
-        const target=a.festivalTarget;
-        if(target&&distance(a,target)>.18){
-          a._festivalRouteRetry=Math.max(0,(a._festivalRouteRetry||0)-dt);
-          if((!a._path?.length||a._pathAt>=a._path.length)&&!a._festivalRouteRetry){setRoute(a,target,this.actors,false);a._festivalRouteRetry=.4;}
-          move(a,dt,1.65,this.actors);a.action='walk';return;
-        }
-        a.action='support';a.moving=false;return;
-      }
-      if(a.festivalLead){
-        const supporters=this.actors.filter(other=>other.festivalSupport&&other.festivalSerial===a.festivalSerial);
-        a.festivalLiftReady=supporters.length===3&&supporters.every(other=>other.visible!==false&&other.action==='support'&&other.festivalTarget&&distance(other,other.festivalTarget)<=.22&&distance(other,a)<.85);
-        a.festivalLiftElapsed=clamp((a.festivalLiftElapsed||0)+(a.festivalLiftReady?dt:-dt*2),0,1.2);
-        a.y=Math.min(a.festivalLiftElapsed/1.2,a.festivalRemaining/1.2)*1.35;
-        a.action=a.festivalLiftReady&&a.y>.05?'surf':'listen';a.moving=false;return;
-      }
-    }
-    if(a.behavior==='mosh'){
-      const spacing=Math.PI*2/Math.max(1,a.pitCount),base=(a.pitIndex||0)*spacing,speed=this.owner===1?.31:.21;
-      if(a.action!=='mosh'||!Number.isFinite(a._pitPhaseOffset))a._pitPhaseOffset=Math.atan2(a.z+1.25,a.x-5.75)-base-this._performanceElapsed*speed;
-      const angle=base+this._performanceElapsed*speed+a._pitPhaseOffset,current=Math.hypot(a.x-5.75,a.z+1.25),radius=current+clamp((a.pitRadius||1.58)-current,-dt*.65,dt*.65);
-      a.x=5.75+Math.cos(angle)*radius;a.z=-1.25+Math.sin(angle)*radius;a.action='mosh';a.moving=true;a.facing=angle+Math.PI/2;return;
-    }
-    if(a.behavior==='slam'){
-      const side=a.slamSide||1,separation=.44+Math.abs(Math.sin(this._performanceElapsed*1.85))*.24,goal=point(5.75+side*separation,-1.25),d=distance(a,goal),step=Math.min(d,dt*.65);
-      if(d>0){a.x+=(goal.x-a.x)*step/d;a.z+=(goal.z-a.z)*step/d;}
-      a.action='slam';a.moving=step>.001;a.facing=side<0?Math.PI/2:-Math.PI/2;return;
-    }
-    if(a.behavior==='surf'){
-      const cycle=this.owner===1?22:31,t=(this._performanceElapsed+this.journey.day*3)%cycle;
-      a.y=t>=3&&t<=15?Math.min(1,(t-3)/2,(15-t)/2)*1.85:0;a.action=a.y>0?'surf':'listen';a.moving=false;return;
-    }
-    if(a.behavior==='support'){
-      const surfer=this.actors.find(v=>v.id==='crowd-surfer');a.action=surfer?.y>.1?'support':'listen';a.moving=false;
-      if(surfer)a.facing=Math.atan2(surfer.z-a.z,surfer.x-a.x);return;
-    }
     a.action=a.behavior||'listen';a.moving=false;
     a.facing=Math.atan2(5.75-a.x,3.5-a.z);
   }

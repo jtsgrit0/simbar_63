@@ -144,14 +144,14 @@ function clearStaffAisles(point,owner){
   return true;
 }
 
-function floorCandidates(owner,seed){
+function floorCandidates(owner,seed,{openFormerFloor=false}={}){
   const profile=AUDIENCE_VENUES[owner],layout=layoutFor(owner),next=random(seed),candidates=[];
   // Jittered grid points retain at least .48m spacing before the final pairwise
   // check. Selection is shuffled within the venue's distinct social areas.
   for(const zone of profile.zones){
     for(let z=zone.z0;z<=zone.z1+.001;z+=.74)for(let x=zone.x0;x<=zone.x1+.001;x+=.74){
       const point={x:round(x+(next()-.5)*.22),z:round(z+(next()-.5)*.22)};
-      if(!walkable(point,false,true,layout?.id)||reserved(point)||!clearStaffAisles(point,owner))continue;
+      if(!walkable(point,false,!openFormerFloor,layout?.id)||!openFormerFloor&&reserved(point)||!clearStaffAisles(point,owner))continue;
       candidates.push({...point,zone:zone.key,score:next()/zone.weight});
     }
   }
@@ -172,8 +172,9 @@ function build({owner=2,attendance=0,showId='freewill',day=1,session=1,nameSeed=
 function buildCrowd({owner,attendance,showId,day,session,nameSeed,crowdSeed},legacyOrder=false){
   owner=ownerIndex(owner);
   const profile=AUDIENCE_VENUES[owner],total=whole(attendance,0,profile.capacity),seed=hash(owner,day,session,showId),next=random(seed),layout=layoutFor(owner),actors=[];
-  const layoutSeed=legacyOrder?0:crowdSeed,spread=spreadFor(owner,layoutSeed);
-  const candidates=orderFloor(floorCandidates(owner,seed^0x9e3779b9),owner,layoutSeed),names=guestNames({owner,day,session,nameSeed});
+  const layoutSeed=legacyOrder?0:crowdSeed,profileSpread=spreadFor(owner,layoutSeed);
+  const spread=profileSpread&&owner!==2?{...profileSpread,pressure:profileSpread.pressure+.22}:profileSpread;
+  const candidates=orderFloor(floorCandidates(owner,seed^0x9e3779b9,{openFormerFloor:owner!==2}),owner,layoutSeed),names=guestNames({owner,day,session,nameSeed});
   const make=(id,role,slot,point,behavior,extra={})=>{
     const descriptor={id,name:names[actors.length]||'Guest',role,slot,audienceVersion:1,behavior,behaviorPhase:round(next()*TAU),animationSpeed:round(.72+next()*.56),
       x:point.x,z:point.z,y:0,homeX:point.x,homeZ:point.z,targetX:point.x,targetZ:point.z,facing:point.facing??facing(point.x,point.z),
@@ -205,25 +206,8 @@ function buildCrowd({owner,attendance,showId,day,session,nameSeed,crowdSeed},leg
     make(point.id,'guest',120+index,point,point.behavior||'dance',{tableId:point.tableId,audienceZone:'standing-tables'});
   }
 
-  const energetic=showId!=='july'&&owner!==2;
-  const moshCount=!energetic?0:owner===1&&total>=16?6:owner===0&&total>=18?Math.min(6,3+Math.floor((total-18)/8)):0;
-  const slamCount=energetic&&owner===1&&total>=16?2:0;
-  const surfTeam=showId==='double'&&owner!==2&&total>=(owner===0?28:32);
-  let guestSlot=0;
-  const actualMosh=Math.min(moshCount,total-actors.length);
-  for(let index=0;index<actualMosh;index++){
-    const angle=index*TAU/actualMosh,point={x:round(5.75+Math.cos(angle)*1.58),z:round(-1.25+Math.sin(angle)*1.58)};
-    make('patron-'+guestSlot,'guest',guestSlot++,point,'mosh',{pitIndex:index,pitCount:actualMosh,pitRadius:1.58,pitAngle:angle});
-  }
-  for(let index=0;index<slamCount&&actors.length<total;index++){
-    const side=index===0?-1:1;
-    make('patron-'+guestSlot,'guest',guestSlot++,{x:5.75+side*.68,z:-1.25},'slam',{slamSide:side});
-  }
-  if(surfTeam&&total-actors.length>=4){
-    for(let index=0;index<3;index++)make('support-'+index,'support',200+index,{x:6+(index===0?-.65:index===1?.65:0),z:-4.25+(index===2?-.65:0)},'support');
-    make('crowd-surfer','surfer',203,{x:6,z:-4.25},'surf');
-  }
-
+  const retainIds=showId==='double'&&owner!==2&&total>=(owner===0?28:32)&&total-actors.length>=4;
+  let retained=0,guestSlot=0;
   const frontReservations=[];
   for(const actor of actors.filter(a=>a.waitingSeat)){
     // Reserve reachable spots at the near edge of the stage floor. Keep these
@@ -238,6 +222,11 @@ function buildCrowd({owner,attendance,showId,day,session,nameSeed,crowdSeed},leg
     &&actors.every(actor=>distance(actor,point)>=MIN_SPACING);
   const place=point=>{
     if(!canPlace(point))return false;
+    if(retainIds&&retained<4){
+      const index=retained++,id=index<3?'support-'+index:'crowd-surfer';
+      make(id,'guest',200+index,point,'listen',{audienceZone:point.zone});
+      return true;
+    }
     const slot=guestSlot++,id=slot<16?'patron-'+slot:'audience-'+slot;
     make(id,'guest',slot,point,standingBehavior(owner,showId,next),{audienceZone:point.zone});
     return true;
@@ -258,7 +247,7 @@ function buildCrowd({owner,attendance,showId,day,session,nameSeed,crowdSeed},leg
   };
   if(owner===0){
     // Retain a few people in the social area, while placing most of the room
-    // in front of the stage. Fixed mosh/surf performers count toward the front.
+    // in front of the stage. Placed guests count toward the front.
     const waiting=actors.filter(a=>a.waitingSeat).length;
     const social=Math.min(3,Math.floor(total*.15),Math.max(0,total-actors.length));
     const placed=fill(social,p=>p.zone==='left-social');

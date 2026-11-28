@@ -65,13 +65,13 @@ function react(s,actors,id,seconds,{serial=1,participating=actors.length,seconds
 // crowd density and the point in the set when an encore is requested.
 {
   const a=crowd(),ff=fresh(a,1),listening=fresh(a,2),early=fresh(a),late=fresh(a),packed=fresh(a,1),soft=fresh(a,1);
-  react(ff,a,'mosh',8);react(listening,a,'mosh',8);react(packed,a,'mosh',8,{capacity:12});react(soft,a,'mosh',8,{showId:'july'});
+  react(ff,a,'wall',8);react(listening,a,'wall',8);react(packed,a,'wall',8,{capacity:12});react(soft,a,'wall',8,{showId:'july'});
   assert(score(ff,a).performance>score(listening,a).performance*2);
   assert(score(ff,a).performance>score(packed,a).performance);
   assert(score(ff,a).performance>score(soft,a).performance);
   react(early,a,'encore',10,{secondsLeft:160});react(late,a,'encore',10,{secondsLeft:20});
   assert(score(late,a).performance>score(early,a).performance*4);
-  const seats=crowd(12,{seated:true}),sitting=fresh(seats,1);react(sitting,seats,'mosh',8);
+  const seats=crowd(12,{seated:true}),sitting=fresh(seats,1);react(sitting,seats,'wall',8);
   assert(score(ff,a).performance>score(sitting,seats).performance);
 }
 

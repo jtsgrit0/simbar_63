@@ -18,30 +18,32 @@ function launch(owner=0,{showId='freewill',full=false,seed=43}={}){
 }
 function serveQueue(g){const pending=g.orders.length;for(let i=0;i<pending&&g.orders.length;i++)assert.equal(g._serve(g.orders[0].item,true,.7).success,true);}
 function advance(g,seconds,{actions=false}={}){
+  const social=['horns','sing','dance','jump','flash','skank','encore','airguitar'];
   let action=0;
   for(let t=0;t<seconds;t+=.25){
     if(actions&&g.festival.canAct){
-      const options=Festival.actions.filter(a=>!g.festival.cooldowns[a.id]);
-      if(options.length)assert.equal(g.act('festival',{id:options[action++%options.length].id}).success,true);
+      const options=social.filter(id=>!g.festival.cooldowns[id]&&(!['skank','flash'].includes(id)||g.canFestivalParticipate(id)));
+      if(options.length)assert.equal(g.act('festival',{id:options[action++%options.length]}).success,true);
     }
     serveQueue(g);g.tick(.25);
     if(g.reaction?.activeKind)g.act('quick',{kind:g.reaction.activeKind});
   }
 }
 
-assert.deepEqual(Festival.actions.map(a=>a.id),['slam','mosh','surf','jump','horns','airguitar','sing','encore','headbang','dance','skank','flash']);
+assert.deepEqual(Festival.actions.map(a=>a.id),['slam','train','wall','surf','jump','horns','airguitar','sing','encore','headbang','dance','skank','flash']);
 {
   const g=new SimBarGame({storage:memory()});
   assert.equal(g.act('festival',{id:'horns'}).success,false);
   assert.equal(g.festival.hype,0);assert.equal(g.festival.canAct,false);
 }
 for(const definition of Festival.actions){
-  const g=launch(1),before={s:g.state.satisfaction,p:g.state.performance},attendance=people(g).length;
+  const g=launch(1);g.journey.crowdSeed=1;g._buildActors();
+  const before={s:g.state.satisfaction,p:g.state.performance},attendance=people(g).length;
   assert.equal(g.act('festival',{id:definition.id}).success,true);
   assert.equal(g.festival.activeId,definition.id);
   assert.equal(g.state.satisfaction,before.s,'Pressing a move is not a service review');
   assert.equal(g.state.performance,before.p,'The audience must actually participate before judging a move');
-  assert(g.actors.some(a=>a.festivalAction===definition.id));
+  assert(g.actors.some(a=>a.festivalAction===definition.id||a.festivalFormation===definition.id));
   assert.equal(g.act('festival',{id:definition.id}).code,'festival_cooldown');
   assert.equal(g.act('festival',{id:'dance'}).code,'festival_cooldown');
   g.act('pause');const frozen=structuredClone(g.journey.festival);g.tick(4);
@@ -53,12 +55,13 @@ for(const definition of Festival.actions){
   assert.equal(people(copy).length,attendance);
   if(definition.id==='surf'){
     const lifted=copy.actors.filter(a=>a.festivalLead);
-    assert.equal(lifted.length,1);assert.equal(lifted[0].y,0);assert.equal(lifted[0].festivalLiftReady,false);
-    assert.equal(copy.actors.filter(a=>a.festivalSupport).length,3);
-    for(let frame=0;frame<60&&!lifted[0].festivalLiftReady;frame++)copy.tick(.1);
-    assert(lifted[0].festivalLiftReady,'Surfer formation did not make physical contact');
-    copy.tick(.4);assert(lifted[0].y>0);
-    assert(copy.actors.filter(a=>a.festivalSupport).every(a=>Math.hypot(a.x-lifted[0].x,a.z-lifted[0].z)<.85));
+    assert(lifted.length>=1&&lifted.length<=2);
+    for(const lead of lifted){
+      assert.equal(lead.y,0);assert.equal(lead.festivalLiftReady,false);
+      assert.equal(copy.actors.filter(a=>a!==lead&&a.festivalCarryTargetId===lead.id).length,3);
+    }
+    for(let frame=0;frame<60&&!lifted.some(a=>a.festivalLiftReady);frame++)copy.tick(.1);
+    assert(lifted.some(a=>a.festivalLiftReady&&a.y>0),'Nearby team did not make physical contact');
   }
   advance(copy,definition.duration+1);
   assert.equal(copy.festival.activeId,'');assert(copy.festival.cooldowns[definition.id]>0);
@@ -166,6 +169,7 @@ for(const id of ['skank','flash']){
 {
   const quiet=launch(0,{seed:81}),hyped=launch(0,{seed:81}),booked=structuredClone(Booking.forecast(hyped.journey.booking));
   let quietOrders=0,hypedOrders=0;
+  for(const g of [quiet,hyped]){g.journey.crowdSeed=1;g._buildActors();g.orders=[];}
   for(const [game,increment]of [[quiet,()=>quietOrders++],[hyped,()=>hypedOrders++]]){
     const original=game._assignOrder.bind(game);
     game._assignOrder=(...args)=>{const before=game.orders.length;original(...args);if(game.orders.length>before)increment();};

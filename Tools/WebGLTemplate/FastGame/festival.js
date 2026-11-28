@@ -4,8 +4,9 @@ const action=(id,ko,en,icon,duration,cooldown,hype)=>Object.freeze({id,ko,en,ico
 export const Festival=Object.freeze({
   version:1,
   actions:Object.freeze([
-    action('slam','슬램','SLAM','⚡',7,30,.15),
-    action('mosh','모슁','MOSH','↻',9,34,.17),
+    action('slam','\uc2ac\ub7a8','SLAM','\u{1f4a5}',10,40,.15),
+    action('train','\uae30\ucc28\ub180\uc774','TRAIN','\u{1f682}',12,44,.17),
+    action('wall','\uc6d4\uc624\ub370','WALL','\u{1f4a5}',9,45,.18),
     action('surf','서핑','SURF','≈',9,40,.18),
     action('jump','점프','JUMP','↑',7,24,.13),
     action('horns','락손','ROCK','🤘',8,22,.12),
@@ -24,8 +25,9 @@ export const Festival=Object.freeze({
     state.venueOwner=Number.isInteger(state.venueOwner)&&state.venueOwner>=0&&state.venueOwner<3?state.venueOwner:null;
     state.duration=clamp(state.duration,0,12);state.remaining=clamp(state.remaining,0,state.duration);
     if(!state.remaining)state.activeId='';
+    if(!state.activeId){state.remaining=0;if(value?.activeId==='mosh')state.globalRemaining=0;}
     state.globalRemaining=clamp(state.globalRemaining,0,12);
-    state.cooldowns=Object.fromEntries(this.actions.map(a=>[a.id,clamp(state.cooldowns?.[a.id],0,a.cooldown)]));
+    state.cooldowns=Object.fromEntries(this.actions.map(a=>[a.id,clamp(state.cooldowns?.[a.id]??(a.id==='train'?state.cooldowns?.mosh:undefined),0,a.cooldown)]));
     state.hype=clamp(state.hype,0,1);state.arrivalCredit=clamp(state.arrivalCredit,0,1);
     state.arrivalRetry=clamp(state.arrivalRetry,0,1);
     for(const key of ['serial','actionsUsed','arrivalSerial'])state[key]=Math.trunc(clamp(state[key],0,1e7));
