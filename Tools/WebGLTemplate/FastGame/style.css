@@ -420,10 +420,17 @@
 .fast-game .with-pet-manager .order-guest,.fast-game .with-pet-manager .order-patience{font-size:11px}
 .fast-game .with-pet-manager .order-request{font-size:clamp(12px,1.55vw,17px)}
 
-/* The Pet Sounds manager card and individual service actions share one row. */
+/* Keep Pet Sounds order actions beside the card, with or without a manager. */
 .fast-game .css-layer .bottom-order-dialog.pet-order-detached{
   display:flex;flex-flow:row nowrap !important;justify-content:flex-start;align-items:center;gap:8px;
   padding:0;border:0;box-shadow:none;background:transparent;backdrop-filter:none;pointer-events:none;
+}
+.fast-game .css-layer .bottom-order-dialog.pet-order-detached .order-summary:not(.with-pet-manager){
+  width:clamp(136px,37vw,302px);height:72px;min-width:0;flex:0 1 auto;
+  padding:4px 8px;pointer-events:auto;
+}
+.fast-game .bottom-order-dialog.pet-order-detached .order-summary:not(.with-pet-manager) .order-request{
+  width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .fast-game .bottom-order-dialog.pet-order-detached .order-summary.with-pet-manager{
   width:clamp(238px,35vw,302px);height:108px;min-height:108px;min-width:0;flex:0 1 auto;
