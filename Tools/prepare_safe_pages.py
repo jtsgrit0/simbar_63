@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 
 EXPECTED_IDS = {f"track_{n:03}" for n in range(1, 6)}
+PINNED_STATIC=frozenset(('OFL.txt', 'font.woff2', 'vendor/HLS-LICENSE.txt', 'vendor/HLS-NOTICE.txt', 'vendor/hls-light.js'))
 DAYDESK_LOOPS=frozenset(('daydesk-audio/edison-metal.m4a', 'daydesk-audio/jaiden-jazz.m4a', 'daydesk-audio/jessy-alt-rock.m4a'))
 DISABLED_HOST = b"audio-disabled.invalid"
 
@@ -36,6 +37,7 @@ def verify_runtime_files(source,index,active,manifest,old_host):
     approved_shared=set()
     shared_map={}
     daydesk_map={}
+    static_map={}
     anchors={}
     names=set()
     for entry in entries:
@@ -48,7 +50,7 @@ def verify_runtime_files(source,index,active,manifest,old_host):
         if version is not None:
             if (not isinstance(version,str) or not re.fullmatch(r"[0-9a-f]{16}",version)
                     or version==active
-                    or (name not in DAYDESK_LOOPS and (not name.startswith("art/") or name=="art/album-covers.json"
+                    or (name not in DAYDESK_LOOPS and name not in PINNED_STATIC and (not name.startswith("art/") or name=="art/album-covers.json"
                     or name.startswith("art/album-covers/")))):
                 raise ValueError("Invalid pinned art reference.")
             if version not in anchors:
@@ -64,6 +66,7 @@ def verify_runtime_files(source,index,active,manifest,old_host):
                 raise ValueError("Pinned asset must match a direct immutable file.")
             approved_shared.add((version,name))
             if name in DAYDESK_LOOPS:daydesk_map[name]=version
+            elif name in PINNED_STATIC:static_map[name]=version
             else:shared_map[name[4:]]=version
         else:
             version=active
@@ -76,6 +79,15 @@ def verify_runtime_files(source,index,active,manifest,old_host):
             raise ValueError("Active runtime references the former audio host.")
         if len(data)!=entry.get("bytes") or hashlib.sha256(data).hexdigest()!=entry.get("sha256"):
             raise ValueError("Active runtime file failed integrity check.")
+    for asset,module,fragment in (
+        ("font.woff2","style.css","url('./font.woff2')"),
+        ("vendor/hls-light.js","music.js","from './vendor/hls-light.js'"),
+    ):
+        if asset in static_map:
+            s=(source/"FastGame"/active/module).read_text(encoding="utf8")
+            expected=fragment.replace("./"+asset,"../"+static_map[asset]+"/"+asset)
+            if s.count(expected)!=1:
+                raise ValueError("Invalid immutable dependency reference.")
     shell_refs=re.findall(r'FastGame/([0-9a-f]{16})/([A-Za-z0-9_./-]+)',index)
     if any((v,x) not in approved_shared for v,x in shell_refs if v!=active):
         raise ValueError("The index references a historical asset not approved by its runtime.")

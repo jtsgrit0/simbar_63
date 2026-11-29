@@ -781,3 +781,34 @@
 }
 
 .fast-game .css-layer .reaction-card{top:50%;bottom:auto;transform:translateY(-50%)}
+
+.fast-game .reaction-card {--reaction-accent:#ffc55d}
+.fast-game .reaction-card.cleanup-mission {--reaction-accent:#6fe0b7}
+.fast-game .reaction-card.waiting-mission {--reaction-accent:#68737d}
+.fast-game .reaction-card .reaction-line-label,.fast-game .reaction-card .reaction-line-count,.fast-game .reaction-card .reaction-line-key {display:none}
+@media not all and (orientation:landscape) and (pointer:coarse) and (hover:none) {
+  .fast-game .css-layer .reaction-card {
+    width:auto;max-width:calc(100% - 24px);height:auto;padding:0;background:none
+  }
+  .fast-game .css-layer .reaction-card .reaction-title,
+  .fast-game .css-layer .reaction-card .reaction-clock,
+  .fast-game .css-layer .reaction-card .reaction-count,
+  .fast-game .css-layer .reaction-card .reaction-narrative,
+  .fast-game .css-layer .reaction-card .reaction-progress,
+  .fast-game .css-layer .reaction-card .reaction-feedback {display:none}
+  .fast-game .css-layer .reaction-card .reaction-press {
+    position:static;display:flex;align-items:center;gap:16px;height:61px;
+    padding:0 13px;border:1px solid var(--reaction-accent);border-left-width:4px;
+    border-radius:10px;background:#101a2af5!important;box-shadow:0 4px 16px #000b;
+    color:#fff4df;white-space:nowrap
+  }
+  .fast-game .css-layer .reaction-card .reaction-press:not(:disabled):hover {background:#222e43!important}
+  .fast-game .css-layer .reaction-card .reaction-press:disabled {opacity:1;color:#c3ced9}
+  .fast-game .css-layer .reaction-card .reaction-line-label {display:block;font-size:19px}
+  .fast-game .css-layer .reaction-card .reaction-line-count {display:block;font-size:23px;font-variant-numeric:tabular-nums}
+  .fast-game .css-layer .reaction-card .reaction-line-key {
+    display:grid;place-items:center;min-width:38px;height:37px;border-radius:7px;
+    border:1px solid var(--reaction-accent);background:#222e43;
+    font:900 22px Consolas,monospace
+  }
+}

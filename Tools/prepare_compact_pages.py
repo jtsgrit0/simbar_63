@@ -8,6 +8,7 @@ import re
 import shutil
 import sys
 
+PINNED_STATIC=frozenset(('OFL.txt', 'font.woff2', 'vendor/HLS-LICENSE.txt', 'vendor/HLS-NOTICE.txt', 'vendor/hls-light.js'))
 DAYDESK_LOOPS=frozenset(('daydesk-audio/edison-metal.m4a', 'daydesk-audio/jaiden-jazz.m4a', 'daydesk-audio/jessy-alt-rock.m4a'))
 VERSION=re.compile(r"[0-9a-f]{16}")
 PATH=re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]*")
@@ -29,7 +30,7 @@ def anchor_candidates(releases):
             continue
         for row in m.get("files",[]):
             rel=row.get("path","")
-            if not (direct_art(rel) or rel in DAYDESK_LOOPS) or row.get("sourceVersion") is not None:
+            if not (direct_art(rel) or rel in DAYDESK_LOOPS or rel in PINNED_STATIC) or row.get("sourceVersion") is not None:
                 continue
             f=release/rel
             if f.is_file() and not f.is_symlink():
@@ -84,6 +85,17 @@ def compact(docs,full_source):
             if s.count(old)!=expected:
                 raise ValueError("Unexpected authoring runtime shape")
             file.write_text("import {artUrl} from './pages-shared-art.js';\n"+s.replace(old,new),encoding="utf8",newline="\n")
+        for asset,module,fragment in (
+            ("font.woff2","style.css","url('./font.woff2')"),
+            ("vendor/hls-light.js","music.js","from './vendor/hls-light.js'"),
+        ):
+            if asset not in refs:
+                continue
+            file=materialized/module
+            s=file.read_text(encoding="utf8")
+            if s.count(fragment)!=1:
+                raise ValueError("Unexpected immutable asset reference: "+asset)
+            file.write_text(s.replace(fragment,fragment.replace("./"+asset,"../"+refs[asset]+"/"+asset)),encoding="utf8",newline="\n")
         files,manifest=snapshot(materialized)
         for row in manifest["files"]:
             if row["path"] in refs:
