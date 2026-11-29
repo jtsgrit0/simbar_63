@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 import sys
+from patron_release_pins import atlas_bytes, pin
 
 PINNED_STATIC=frozenset(('OFL.txt', 'font.woff2', 'vendor/HLS-LICENSE.txt', 'vendor/HLS-NOTICE.txt', 'vendor/hls-light.js'))
 DAYDESK_LOOPS=frozenset(('daydesk-audio/edison-metal.m4a', 'daydesk-audio/jaiden-jazz.m4a', 'daydesk-audio/jessy-alt-rock.m4a'))
@@ -38,17 +39,26 @@ def anchor_candidates(releases):
                 found.setdefault(key,[]).append((release.name,f))
     return found
 
-def compact(docs,full_source):
+def compact(docs,full_source,donors=(),revision=None):
     from prepare_native_pages import snapshot,runtime_bytes
     docs,full_source=Path(docs).resolve(),Path(full_source).resolve()
     if full_source==docs or docs in full_source.parents or full_source in docs.parents:
         raise ValueError("Authoring and published folders must be separate.")
     _,manifest=snapshot(full_source)
+    if len(donors)>12 or len(set(donors))!=len(donors) or bool(donors)!=bool(revision):
+        raise ValueError("Invalid public patron art selection.")
+    rows={row["path"]:row for row in manifest["files"]}
+    public={name:pin(name,{**rows[name],"sourceRepoCommit":revision}) for name in donors}
+    for name in public:
+        record={**rows[name],"sourceRepoCommit":revision}
+        if atlas_bytes(docs.parent,name,record)!=(full_source/name).read_bytes():
+            raise ValueError("Authoring art differs from its published pin.")
     releases=docs/"FastGame"
     pinned=anchor_candidates(releases)
     refs={}
     for row in manifest["files"]:
         rel=row["path"]
+        if rel in public:continue
         h,n=row["sha256"],row["bytes"]
         for version,source in pinned.get((rel,h,n),[]):
             data=source.read_bytes()
@@ -62,6 +72,13 @@ def compact(docs,full_source):
     with TemporaryDirectory() as folder:
         materialized=Path(folder)/"runtime"
         shutil.copytree(full_source,materialized)
+        if public:
+            catalog=materialized/"art/audience/whole-models.json"
+            models=json.loads(catalog.read_text(encoding="utf8"))
+            if "remotePages" in models or not all(name.rsplit("/",1)[-1] in models["pages"] for name in public):
+                raise ValueError("Public patron atlas pin must identify a current local authoring page.")
+            models["remotePages"]={name.rsplit("/",1)[-1]:meta for name,meta in sorted(public.items())}
+            catalog.write_text(json.dumps(models,separators=(",",":")),encoding="ascii",newline="\n")
         shared={name[4:]:version for name,version in sorted(refs.items()) if direct_art(name)}
         loops={name:version for name,version in sorted(refs.items()) if name in DAYDESK_LOOPS}
         module="const assets=Object.freeze("+json.dumps(shared,separators=(",",":"))+");\n"
@@ -100,13 +117,15 @@ def compact(docs,full_source):
         for row in manifest["files"]:
             if row["path"] in refs:
                 row["sourceVersion"]=refs[row["path"]]
+            if row["path"] in public:
+                row["sourceRepoCommit"]=revision
         encoded=json.dumps(manifest["files"],separators=(",",":"),ensure_ascii=True).encode()
         version=sha256(encoded).hexdigest()[:16]
         manifest["version"]=version
         known={row["path"] for row in manifest["files"]}
         def relink(m):
             path=m.group(2)
-            if path not in known:
+            if path not in known or path in public:
                 raise ValueError("Versioned shell resource not in runtime manifest: "+path)
             return "FastGame/"+refs.get(path,version)+"/"+path
         html=re.sub(r"FastGame/([0-9a-f]{16})/([A-Za-z0-9_./-]+)",relink,html)
@@ -116,7 +135,7 @@ def compact(docs,full_source):
         dst.mkdir()
         for file in files:
             rel=file.relative_to(materialized).as_posix()
-            if rel in refs:continue
+            if rel in refs or rel in public:continue
             target=dst/rel;target.parent.mkdir(parents=True,exist_ok=True)
             target.write_bytes(runtime_bytes(file))
         (dst/"runtime-manifest.json").write_text(json.dumps(manifest,indent=2)+"\n",encoding="utf8",newline="\n")
@@ -128,6 +147,8 @@ if __name__=="__main__":
     ap.add_argument("--docs",required=True,type=Path)
     ap.add_argument("--full-source",required=True,type=Path)
     ap.add_argument("--tools",required=True,type=Path)
+    ap.add_argument("--patron-donor",action="append",default=[])
+    ap.add_argument("--patron-revision")
     args=ap.parse_args()
     sys.path.insert(0,str(args.tools))
-    print("Compact build (version, reused art files, duplicate bytes omitted):",compact(args.docs,args.full_source),flush=True)
+    print("Compact build (version, reused art files, duplicate bytes omitted):",compact(args.docs,args.full_source,args.patron_donor,args.patron_revision),flush=True)

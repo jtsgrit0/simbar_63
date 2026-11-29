@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
+from patron_release_pins import atlas_bytes, pin
 
 
 EXPECTED_IDS = {f"track_{n:03}" for n in range(1, 6)}
@@ -38,6 +39,7 @@ def verify_runtime_files(source,index,active,manifest,old_host):
     shared_map={}
     daydesk_map={}
     static_map={}
+    public={}
     anchors={}
     names=set()
     for entry in entries:
@@ -47,6 +49,15 @@ def verify_runtime_files(source,index,active,manifest,old_host):
             raise ValueError("Invalid or repeated runtime file path.")
         names.add(name)
         version=entry.get("sourceVersion")
+        if "sourceRepoCommit" in entry:
+            if version is not None or len(public)>=12:
+                raise ValueError("Conflicting or excessive public patron atlas pins.")
+            path=source/"FastGame"/active/name
+            if path.exists() or path.is_symlink():
+                raise ValueError("A public pin cannot shadow a packaged file.")
+            public[name.rsplit("/",1)[-1]]=pin(name,entry)
+            atlas_bytes(source.parent,name,entry,fetch=True)
+            continue
         if version is not None:
             if (not isinstance(version,str) or not re.fullmatch(r"[0-9a-f]{16}",version)
                     or version==active
@@ -88,10 +99,17 @@ def verify_runtime_files(source,index,active,manifest,old_host):
             expected=fragment.replace("./"+asset,"../"+static_map[asset]+"/"+asset)
             if s.count(expected)!=1:
                 raise ValueError("Invalid immutable dependency reference.")
+    patron_catalog=source/"FastGame"/active/"art/audience/whole-models.json"
+    if patron_catalog.is_file():
+        catalog=json.loads(patron_catalog.read_text(encoding="utf8"))
+        if catalog.get("remotePages",{})!=public or any(n not in catalog["pages"] for n in public):
+            raise ValueError("Public patron routing does not match the runtime manifest.")
+    elif public:
+        raise ValueError("Missing public patron routing catalog.")
     shell_refs=re.findall(r'FastGame/([0-9a-f]{16})/([A-Za-z0-9_./-]+)',index)
-    if any((v,x) not in approved_shared for v,x in shell_refs if v!=active):
+    if any((v,x) not in approved_shared for v,x in shell_refs if v!=active) or any("art/audience/"+n==x for _,x in shell_refs for n in public):
         raise ValueError("The index references a historical asset not approved by its runtime.")
-    if approved_shared:
+    if approved_shared or public:
         if "pages-shared-art.js" not in names:
             raise ValueError("Missing pinned asset routing module.")
         resolver="const assets=Object.freeze("+json.dumps(dict(sorted(shared_map.items())),separators=(",",":"))+");\n"

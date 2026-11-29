@@ -54,8 +54,41 @@ export async function startGame({root,assetsBase='./FastGame/art/',assets:predec
   const getPatronCatalog=()=>patronCatalog??=(loadMetadata('audience/whole-models.json').catch(error=>{
     patronCatalog=undefined;throw error;
   }));
-  const getPatronPage=file=>{
-    if(!patronPages.has(file))patronPages.set(file,loadImage(asset('audience/'+file)).catch(error=>{
+  const remotePatronAttempts=new Map();
+  const remotePatronPage=(file,pins)=>{
+    if(!pins||!Object.prototype.hasOwnProperty.call(pins,file))return null;
+    const pin=pins[file];
+    if(!/^whole-patrons-\d{1,3}\.webp$/.test(file)||!pin||
+       !/^[a-f0-9]{40}$/.test(pin.commit)||!/^[a-f0-9]{64}$/.test(pin.sha256)||
+       !Number.isInteger(pin.bytes)||pin.bytes<20||pin.bytes>900000)return null;
+    return {...pin,url:'https://raw.githubusercontent.com/jtsgrit0/simbar_63/'+pin.commit+'/Tools/WebGLTemplate/FastGame/art/audience/'+file};
+  };
+  async function loadRemotePatronPage(pin){
+    const controller=new AbortController();
+    const attempts=remotePatronAttempts.get(pin.url)||0;
+    const limit=[4500,12000,25000][Math.min(2,attempts)];
+    const timer=setTimeout(()=>controller.abort(),limit);
+    try{
+      const response=await fetch(pin.url,{signal:controller.signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+      if(!response.ok)throw new Error('Remote atlas request failed.');
+      const bytes=await response.arrayBuffer();
+      if(bytes.byteLength!==pin.bytes)throw new Error('Remote atlas size mismatch.');
+      const digest=await crypto.subtle.digest('SHA-256',bytes);
+      const hex=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+      if(hex!==pin.sha256)throw new Error('Remote atlas digest mismatch.');
+      const objectURL=URL.createObjectURL(new Blob([bytes],{type:'image/webp'}));
+      try{
+        const image=await loadImage(objectURL);
+        remotePatronAttempts.delete(pin.url);
+        return image;
+      }finally{URL.revokeObjectURL(objectURL);}
+    }catch(error){
+      if(controller.signal.aborted)remotePatronAttempts.set(pin.url,Math.min(2,attempts+1));
+      throw error;
+    }finally{clearTimeout(timer);}
+  }
+  const getPatronPage=(file,pin)=>{
+    if(!patronPages.has(file))patronPages.set(file,(pin?loadRemotePatronPage(pin):loadImage(asset('audience/'+file))).catch(error=>{
       patronPages.delete(file);throw error;
     }));
     return patronPages.get(file);
@@ -63,7 +96,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',assets:predec
   function warmPatrons(owner){
     if((patronOwners.get(owner)||0)>performance.now()||!patronPools[owner])return;
     patronOwners.set(owner,Infinity);
-    getPatronCatalog().then(async({pages,entries})=>{
+    getPatronCatalog().then(async({pages,entries,remotePages})=>{
       const selected=new Set(patronPools[owner]),groups=new Map();
       for(const {id,page,...entry} of entries){
         if(!selected.has(id)||patronArt.has(id))continue;
@@ -71,19 +104,27 @@ export async function startGame({root,assetsBase='./FastGame/art/',assets:predec
         if(!groups.has(file))groups.set(file,[]);
         groups.get(file).push([id,entry]);
       }
-      const pending=[...groups];
-      let cursor=0,failed=false;
-      const nextPage=async()=>{
-        while(cursor<pending.length){
-          const [file,models]=pending[cursor++];
-          try{
-            const image=await getPatronPage(file);
-            await new Promise(resolve=>setTimeout(resolve,0));
-            for(const [id,entry] of models)patronArt.set(id,{...entry,image});
-          }catch{failed=true;}
-        }
+      const local=[],remote=[];
+      for(const [file,models] of groups){
+        const pin=remotePatronPage(file,remotePages);
+        (pin?remote:local).push([file,models,pin]);
+      }
+      let failed=false;
+      const drain=async(pending,limit)=>{
+        let cursor=0;
+        const nextPage=async()=>{
+          while(cursor<pending.length){
+            const [file,models,pin]=pending[cursor++];
+            try{
+              const image=await getPatronPage(file,pin);
+              await new Promise(resolve=>setTimeout(resolve,0));
+              for(const [id,entry] of models)patronArt.set(id,{...entry,image});
+            }catch{failed=true;}
+          }
+        };
+        await Promise.all(Array.from({length:Math.min(limit,pending.length)},nextPage));
       };
-      await Promise.all(Array.from({length:Math.min(3,pending.length)},nextPage));
+      await Promise.all([drain(local,remote.length?1:3),drain(remote,2)]);
       if(failed)throw new Error('A patron atlas could not be loaded.');
       performance.mark('simbar-patrons-owner-'+owner+'-ready');
     }).catch(()=>patronOwners.set(owner,performance.now()+10000));

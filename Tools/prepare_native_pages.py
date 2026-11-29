@@ -14,6 +14,7 @@ import re
 import shutil
 import uuid
 from prepare_streaming_playlist import PLAYLIST, prepare_streaming_playlist
+from patron_release_pins import atlas_path
 
 
 PROJECT = Path(__file__).resolve().parent.parent
@@ -53,7 +54,7 @@ def essential_images(source):
     crowd_file = source / "art/audience/whole-models.json"
     crowd_pages = json.loads(crowd_file.read_text(encoding="utf-8")).get("pages")
     if (not isinstance(crowd_pages, list) or not crowd_pages or
-            any(not isinstance(name, str) or not re.fullmatch(r"whole-patrons-[0-9]+\.png", name) for name in crowd_pages)):
+            any(not isinstance(name, str) or not re.fullmatch(r"whole-patrons-[0-9]{1,3}\.(?:png|webp)", name) for name in crowd_pages)):
         raise ValueError("Invalid crowd atlas filenames.")
     crowd = tuple("audience/" + name for name in crowd_pages)
     metadata = source / "art/sprites.json"
@@ -87,7 +88,7 @@ def runtime_files(source):
                 or path.name.startswith(("test_", "tests_"))):
             continue
         if path.suffix not in {".js", ".css", ".woff2", ".png", ".json", ".txt"}\
-                and relative.as_posix() not in DAYDESK_AUDIO:
+                and relative.as_posix() not in DAYDESK_AUDIO and not (atlas_path(relative.as_posix()) and relative.as_posix()[4:] in active_images):
             continue
         # Keep retained former atlases in authoring, but the immutable runtime
         # contains only current manifest sheets plus essential venue/owner art.
