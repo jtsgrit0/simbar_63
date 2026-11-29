@@ -19,7 +19,7 @@ const line = (game, a, b) => {
   return true;
 };
 
-function getPlans(game, eligible, serial, limit=2) {
+function getPlans(game, eligible, serial, limit=2, availabilityOnly=false) {
   const floor = eligible.filter(a => member(a) && open(game,a));
   if(floor.length < 4) return [];
   const choices=[];
@@ -36,21 +36,22 @@ function getPlans(game, eligible, serial, limit=2) {
       const lateral={x:-axis.z,z:axis.x};
       const left=offset(origin,lateral,-SIDE),right=offset(origin,lateral,SIDE);
       if(!open(game,left)||!open(game,right))continue;
+      const leftCandidates=near.filter(a=>distance(a,left)<=2.8&&line(game,a,left));
+      const rightCandidates=near.filter(a=>distance(a,right)<=2.8&&line(game,a,right));
+      if(!leftCandidates.length||!rightCandidates.length)continue;
       for(const [firstDistance,lastDistance] of [[1.45,1.28],[1.15,1.05],[.93,.85],[.7,.65]]){
         const handoff=offset(origin,axis,firstDistance);
         const relay=offset(handoff,axis,FRONT);
         const leftMid=offset(handoff,lateral,-SIDE),rightMid=offset(handoff,lateral,SIDE);
         const first=[origin,left,right],second=[handoff,leftMid,rightMid];
         if(!open(game,relay)||!first.every((p,k)=>line(game,p,second[k])))continue;
+        const relayCandidates=near.filter(a=>distance(a,relay)<=3.65&&line(game,a,relay));
+        if(!relayCandidates.length)continue;
         for(const curve of [-.57,.57,0]){
           const exit={x:Math.cos(angle+curve),z:Math.sin(angle+curve)};
           const end=offset(handoff,exit,lastDistance),leftEnd=offset(end,lateral,-SIDE),relayEnd=offset(end,axis,FRONT);
           if(!line(game,handoff,end)||!line(game,leftMid,leftEnd)||!line(game,relay,relayEnd))continue;
           if(distance(rightMid,relayEnd)<.49||distance(rightMid,leftEnd)<.65)continue;
-          const leftCandidates=near.filter(a=>distance(a,left)<=2.8&&line(game,a,left));
-          const rightCandidates=near.filter(a=>distance(a,right)<=2.8&&line(game,a,right));
-          const relayCandidates=near.filter(a=>distance(a,relay)<=3.65&&line(game,a,relay));
-          if(!leftCandidates.length||!rightCandidates.length||!relayCandidates.length)continue;
           for(const a of leftCandidates){
             for(const b of rightCandidates){
               if(b===a)continue;
@@ -59,6 +60,7 @@ function getPlans(game, eligible, serial, limit=2) {
                 const team=new Set([lead,a,b,c]);
                 const outside=game.actors.filter(o=>o.visible!==false&&o.role!=='band'&&!team.has(o));
                 if([left,right,leftMid,rightMid,relay,leftEnd,relayEnd,end].some(p=>outside.some(o=>distance(o,p)<spacing)))continue;
+                if(availabilityOnly)return [true];
                 const score=(distance(a,left)+distance(b,right))*.63+distance(c,relay)*.51
                   -(.30*(firstDistance+lastDistance))+(curve===0?.12:0)
                   +outside.reduce((sum,o)=>sum+[[left,leftMid],[right,rightMid],[leftMid,leftEnd],[relay,relayEnd]].filter(([s,e])=>clearance(s,e,o)<.38).length*1.8,0)
@@ -96,10 +98,10 @@ function stateSerial(game){return Number(game.journey?.festival?.serial)||0;}
 
 export function canCrowdSurf(game, eligible, fresh=false){
   const serial=stateSerial(game)+1;
-  const stamp=eligible.filter(member).map(a=>[a.id,Math.round(a.x*4),Math.round(a.z*4)].join(':')).join('|');
+  const members=eligible.filter(member),stamp=members.map(a=>a.id).join('|');
   const cached=planCache.get(game),now=Date.now();
-  if(!fresh&&cached&&cached.serial===serial&&cached.stamp===stamp&&now-cached.at<480)return cached.ok;
-  const ok=getPlans(game,eligible,serial,1).length>0;
+  if(!fresh&&cached&&cached.serial===serial&&cached.stamp===stamp&&now-cached.at<400)return cached.ok;
+  const ok=getPlans(game,members,serial,1,true).length>0;
   planCache.set(game,{serial,stamp,at:now,ok});
   return ok;
 }

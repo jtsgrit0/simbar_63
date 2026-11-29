@@ -364,7 +364,7 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
   const originalVenue=assets.venue,originalVenueMeta=assets.venueMeta;
   const selectVenue=state=>{const key=ownerVenue(state.owner).key;assets.venue=assets.venues?.[key]||originalVenue;assets.venueMeta=assets.venueMetas?.[key]||originalVenueMeta;};
   const particles=[],seenEffects=new Set();
-  let width=960,height=558,offsetX=0,offsetY=0,cssW=960,cssH=558,last=null,seconds=0,night=null,observedFloor,city=null,citySource=null,occluders=[],propLayers=[],plate=null,layerMeta=null,destroyed=false;
+  let width=960,height=558,backingX=1,backingY=1,offsetX=0,offsetY=0,cssW=960,cssH=558,last=null,seconds=0,night=null,observedFloor,city=null,citySource=null,cityVenue=null,cityCover=null,cityX=null,cityY=null,occluders=[],propLayers=[],plate=null,layerMeta=null,destroyed=false;
   const project=(x,z,y=0)=>{
     const calibration=assets.venueMeta?.projection;
     if(calibration){const {origin,xAxis,zAxis,yAxis}=calibration;return{x:origin[0]+x*xAxis[0]+z*zAxis[0]+y*yAxis[0],y:origin[1]+x*xAxis[1]+z*zAxis[1]+y*yAxis[1]};}
@@ -436,10 +436,29 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
       if(currentRight>right){const roomWidth=904*cssH/REF_H,available=Math.max(200,right-24),fit=Math.min(1,available/roomWidth);
         height=Math.round(REF_H/fit);width=Math.round(height*cssW/cssH);offsetX=(right-Math.min(roomWidth,available)/2)*width/cssW-480;offsetY=(height-REF_H)/2;}
     }
-    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;city=null;}ctx.imageSmoothingEnabled=false;}
+    const compactTouch=cssW<=1024&&globalThis.matchMedia?.('(pointer: coarse)').matches;
+    const scale=compactTouch?Math.min(1,Math.sqrt(520000/(width*height))):1;
+    const outputW=Math.max(1,Math.round(width*scale)),outputH=Math.max(1,Math.round(height*scale));
+    backingX=outputW/width;backingY=outputH/height;
+    if(canvas.width!==outputW||canvas.height!==outputH){canvas.width=outputW;canvas.height=outputH;city=null;}ctx.imageSmoothingEnabled=false;}
   const observer=new ResizeObserver(resize);observer.observe(canvas);resize();
   canvas.style.imageRendering='pixelated';
-  function background(state){const image=assets.backdrops?.[ownerVenue(state.owner).key]||assets.seoul;if(!city||citySource!==image){citySource=image;city=surface(width,height);const c=city.getContext('2d');c.imageSmoothingEnabled=false;c.fillStyle='#10121e';c.fillRect(0,0,width,height);if(ready(image)){const s=Math.max(width/image.width,height/image.height);c.drawImage(image,Math.round((width-image.width*s)/2),Math.round((height-image.height*s)/2),Math.round(image.width*s),Math.round(image.height*s));}}ctx.drawImage(city,0,0);}
+  function background(state){
+    const image=assets.backdrops?.[ownerVenue(state.owner).key]||assets.seoul;
+    const cover=assets.albumCovers?.[state.playlist],x=Math.round(offsetX),y=offsetY;
+    if(!city||citySource!==image||cityVenue!==assets.venue||cityCover!==cover||cityX!==x||cityY!==y){
+      citySource=image;cityVenue=assets.venue;cityCover=cover;cityX=x;cityY=y;
+      city=surface(canvas.width,canvas.height);
+      const c=city.getContext('2d');c.scale(backingX,backingY);c.imageSmoothingEnabled=false;c.fillStyle='#10121e';c.fillRect(0,0,width,height);
+      if(ready(image)){
+        const s=Math.max(width/image.width,height/image.height);
+        c.drawImage(image,Math.round((width-image.width*s)/2),Math.round((height-image.height*s)/2),Math.round(image.width*s),Math.round(image.height*s));
+      }
+      c.save();c.translate(x,y);c.drawImage(assets.venue,0,0,REF_W,REF_H);
+      albumCover(c,state);c.restore();
+    }
+    ctx.drawImage(city,0,0,width,height);
+  }
   function boxMask(x0,x1,z0,z1,h){return hull([project(x0,z0),project(x1,z0),project(x1,z1),project(x0,z1),project(x0,z0,h),project(x1,z0,h),project(x1,z1,h),project(x0,z1,h)]);}
   function roomLayers(){
     if(plate===assets.venue&&layerMeta===assets.venueMeta)return;plate=assets.venue;layerMeta=assets.venueMeta;occluders=[];propLayers=[];
@@ -665,7 +684,7 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
       {source:[8.6,5.8,5.1],target:[8.2,2.8,.65],color:'#ffc16b'}
     ];
     const smooth=n=>{n=clamp(n,0,1);return n*n*(3-2*n);};
-    const ring=(x,z,y,radius)=>Array.from({length:20},(_,i)=>{const a=i*Math.PI/10;return project(x+Math.cos(a)*radius,z+Math.sin(a)*radius*.8,y);});
+    const ring=(x,z,y,radius)=>Array.from({length:12},(_,i)=>{const a=i*Math.PI/6;return project(x+Math.cos(a)*radius,z+Math.sin(a)*radius*.8,y);});
     ctx.save();ctx.globalCompositeOperation='screen';
     for(let i=0;i<rig.length;i++){
       const light={...rig[i],color:profile.colors[i]},phase=(lightTime+.12+(i%2)*.5)%1;
@@ -673,17 +692,15 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
       const sway=(Math.sin(lightTime*.72+i*1.7)*.48+Math.sin(lightTime*Math.PI*4+i*Math.PI)*.08)*Math.min(1.15,profile.energy);
       const [tx,tz,ty]=light.target,x=tx+sway,z=tz+Math.cos(lightTime*.58+i*1.4)*.24;
       const calibrated=assets.venueMeta?.lightSources?.[i],source=calibrated?{x:calibrated[0],y:calibrated[1]}:project(...light.source),end=project(x,z,ty),radius=i%2?1.18:1.48;
-      // Several projected rings make a feathered pool without blurring the art.
-      for(let layer=0;layer<4;layer++){
-        ctx.globalAlpha=(.05+layer*.018+pulse*.032)*profile.intensity;
-        polygon(ctx,ring(x,z,ty+.006,radius*(1.25-layer*.23)),light.color);
-      }
+      const edge=project(x+radius,z,ty),poolRadius=Math.hypot(edge.x-end.x,edge.y-end.y);
+      const pool=ctx.createRadialGradient(end.x,end.y,0,end.x,end.y,poolRadius);
+      pool.addColorStop(0,light.color+'cc');pool.addColorStop(.42,light.color+'91');pool.addColorStop(1,light.color+'00');
+      ctx.globalAlpha=(.32+pulse*.12)*profile.intensity;
+      polygon(ctx,ring(x,z,ty+.006,radius*1.25),pool);
       const haze=ctx.createLinearGradient(source.x,source.y,end.x,end.y);
-      haze.addColorStop(0,light.color+'d9');haze.addColorStop(.3,light.color+'b3');haze.addColorStop(1,light.color+'73');
-      for(let layer=0;layer<3;layer++){
-        ctx.globalAlpha=([.11,.065,.04][layer]+[.07,.045,.025][layer]*pulse)*profile.intensity;
-        polygon(ctx,hull([source,...ring(x,z,ty,radius*[1,.7,.38][layer])]),haze);
-      }
+      haze.addColorStop(0,light.color+'d9');haze.addColorStop(.3,light.color+'a8');haze.addColorStop(1,light.color+'62');
+      ctx.globalAlpha=(.17+.10*pulse)*profile.intensity;
+      polygon(ctx,hull([source,...ring(x,z,ty,radius*.8)]),haze);
       // Small pixel-stepped source flares stay attached to the visible lamps.
       ctx.globalAlpha=(.08+pulse*.08)*profile.intensity;ellipse(ctx,source.x,source.y,12,8,light.color);
       ctx.globalAlpha=(.2+pulse*.15)*profile.intensity;ellipse(ctx,source.x,source.y,6,4,light.color);
@@ -751,7 +768,8 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
   }
   function render(timestamp,state=getState()){
     if(destroyed)return;state=state||{};const now=finite(timestamp,performance.now()),dt=last==null?0:clamp((now-last)/1000,0,.1);last=now;const running=['playing','closing'].includes(state.phase)&&!state.paused;if(running)seconds+=dt;
-    selectVenue(state);background(state);roomLayers();ctx.save();ctx.translate(Math.round(offsetX),offsetY);ctx.imageSmoothingEnabled=false;ctx.drawImage(assets.venue,0,0,REF_W,REF_H);albumCover(ctx,state);endedStage(ctx,state);stageLights(state);drawWallWaves(state);const airborne=paper(state,running?dt:0);
+    ctx.setTransform(backingX,0,0,backingY,0,0);
+    selectVenue(state);background(state);roomLayers();ctx.save();ctx.translate(Math.round(offsetX),offsetY);ctx.imageSmoothingEnabled=false;endedStage(ctx,state);stageLights(state);drawWallWaves(state);const airborne=paper(state,running?dt:0);
     const drawables=occluders.filter(layer=>!layer.actors?.length).map(layer=>({depth:layer.depth,draw:()=>drawLayer(layer,state)}));
     for(const prop of propLayers)drawables.push({depth:prop.depth,draw:()=>drawProp(ctx,prop)});
     for(const feature of pixelVenueFeatures(state)){
