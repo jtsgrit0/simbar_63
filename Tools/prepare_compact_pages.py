@@ -8,6 +8,7 @@ import re
 import shutil
 import sys
 
+DAYDESK_LOOPS=frozenset(('daydesk-audio/edison-metal.m4a', 'daydesk-audio/jaiden-jazz.m4a', 'daydesk-audio/jessy-alt-rock.m4a'))
 VERSION=re.compile(r"[0-9a-f]{16}")
 PATH=re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]*")
 SPECIAL=("art/album-covers.json","art/album-covers/")
@@ -28,7 +29,7 @@ def anchor_candidates(releases):
             continue
         for row in m.get("files",[]):
             rel=row.get("path","")
-            if not direct_art(rel) or row.get("sourceVersion") is not None:
+            if not (direct_art(rel) or rel in DAYDESK_LOOPS) or row.get("sourceVersion") is not None:
                 continue
             f=release/rel
             if f.is_file() and not f.is_symlink():
@@ -60,9 +61,19 @@ def compact(docs,full_source):
     with TemporaryDirectory() as folder:
         materialized=Path(folder)/"runtime"
         shutil.copytree(full_source,materialized)
-        shared={name[4:]:version for name,version in sorted(refs.items())}
+        shared={name[4:]:version for name,version in sorted(refs.items()) if direct_art(name)}
+        loops={name:version for name,version in sorted(refs.items()) if name in DAYDESK_LOOPS}
         module="const assets=Object.freeze("+json.dumps(shared,separators=(",",":"))+");\n"
         module+='export function artUrl(name,base){const v=Object.prototype.hasOwnProperty.call(assets,name)?assets[name]:null;return new URL(v?"../../"+v+"/art/"+name:name,base);}\n'
+        if loops:
+            module+="const daydesk=Object.freeze("+json.dumps(loops,separators=(",",":"))+");\n"
+            module+='export function dayDeskUrl(name,base){const v=Object.prototype.hasOwnProperty.call(daydesk,name)?daydesk[name]:null;return new URL(v?"../"+v+"/"+name:name,base);}\n'
+            player=materialized/"daydesk-music.js"
+            js=player.read_text(encoding="utf8")
+            old="new URL(tracks[owner],import.meta.url)"
+            if js.count(old)!=1:
+                raise ValueError("Unexpected daytime music loader")
+            player.write_text("import {dayDeskUrl} from './pages-shared-art.js';\n"+js.replace(old,"dayDeskUrl(tracks[owner],import.meta.url)"),encoding="utf8",newline="\n")
         (materialized/"pages-shared-art.js").write_text(module,encoding="ascii",newline="\n")
         for name,old,new,expected in (
             ("boot.js","new URL('art/'+name,import.meta.url)","artUrl(name,new URL('art/',import.meta.url))",2),

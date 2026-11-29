@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 
 EXPECTED_IDS = {f"track_{n:03}" for n in range(1, 6)}
+DAYDESK_LOOPS=frozenset(('daydesk-audio/edison-metal.m4a', 'daydesk-audio/jaiden-jazz.m4a', 'daydesk-audio/jessy-alt-rock.m4a'))
 DISABLED_HOST = b"audio-disabled.invalid"
 
 
@@ -34,6 +35,7 @@ def verify_runtime_files(source,index,active,manifest,old_host):
         raise ValueError("Missing runtime entries.")
     approved_shared=set()
     shared_map={}
+    daydesk_map={}
     anchors={}
     names=set()
     for entry in entries:
@@ -45,8 +47,9 @@ def verify_runtime_files(source,index,active,manifest,old_host):
         version=entry.get("sourceVersion")
         if version is not None:
             if (not isinstance(version,str) or not re.fullmatch(r"[0-9a-f]{16}",version)
-                    or version==active or not name.startswith("art/") or name=="art/album-covers.json"
-                    or name.startswith("art/album-covers/")):
+                    or version==active
+                    or (name not in DAYDESK_LOOPS and (not name.startswith("art/") or name=="art/album-covers.json"
+                    or name.startswith("art/album-covers/")))):
                 raise ValueError("Invalid pinned art reference.")
             if version not in anchors:
                 manifest_path=source/"FastGame"/version/"runtime-manifest.json"
@@ -60,7 +63,8 @@ def verify_runtime_files(source,index,active,manifest,old_host):
             if ref.get("sourceVersion") is not None or any(ref.get(k)!=entry.get(k) for k in ("sha256","bytes")):
                 raise ValueError("Pinned asset must match a direct immutable file.")
             approved_shared.add((version,name))
-            shared_map[name[4:]]=version
+            if name in DAYDESK_LOOPS:daydesk_map[name]=version
+            else:shared_map[name[4:]]=version
         else:
             version=active
         release=source/"FastGame"/version
@@ -80,6 +84,9 @@ def verify_runtime_files(source,index,active,manifest,old_host):
             raise ValueError("Missing pinned asset routing module.")
         resolver="const assets=Object.freeze("+json.dumps(dict(sorted(shared_map.items())),separators=(",",":"))+");\n"
         resolver+='export function artUrl(name,base){const v=Object.prototype.hasOwnProperty.call(assets,name)?assets[name]:null;return new URL(v?"../../"+v+"/art/"+name:name,base);}\n'
+        if daydesk_map:
+            resolver+="const daydesk=Object.freeze("+json.dumps(dict(sorted(daydesk_map.items())),separators=(",",":"))+");\n"
+            resolver+='export function dayDeskUrl(name,base){const v=Object.prototype.hasOwnProperty.call(daydesk,name)?daydesk[name]:null;return new URL(v?"../"+v+"/"+name:name,base);}\n'
         if (source/"FastGame"/active/"pages-shared-art.js").read_bytes()!=resolver.encode("ascii"):
             raise ValueError("Pinned asset routing does not match the manifest.")
         encoded=json.dumps(entries,separators=(",",":"),ensure_ascii=True).encode()

@@ -256,6 +256,7 @@
 .fast-game .bottom-service-dock .pour-help {margin-top:4px}
 .fast-game.compact-service-dock .venue-ui .venue-tools,.fast-game.compact-service-dock .venue-ui .menu-ready,.fast-game.compact-service-dock .venue-ui .mood {visibility:hidden;pointer-events:none}
 .fast-game.compact-service-dock.preparing-service-dock .venue-ui .quest-panel ~ .live-console {top:calc(38px + var(--hud-gap));bottom:calc(var(--active-service-height) + var(--hud-gap));height:auto}
+.fast-game.preparing-service-dock .festival-progress {display:none}
 .fast-game.compact-service-dock.preparing-service-dock .venue-ui .quest-panel.is-open ~ .live-console {top:calc(var(--quest-height) + var(--hud-gap))}
 
 /* English labels reuse the selected PNG's icon within the existing tool style. */
