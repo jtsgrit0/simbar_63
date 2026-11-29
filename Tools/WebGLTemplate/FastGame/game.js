@@ -1,4 +1,4 @@
-import {SimBarGame,catalog,Floor} from './core.js';
+import {SimBarGame,catalog,Floor,POUR_START,POUR_SPEED,pourMarkerAt} from './core.js';
 import {createWorld} from './world.js';
 import {createDayDesk} from './daydesk.js';
 import {MusicPlayer} from './music.js';
@@ -123,7 +123,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',assets:predec
   const closeMenu=(resume=true)=>{const was=ui.menu;ui.menu=null;ui.pendingService=false;ui.petMenuOpen=false;if(resume&&was&&was!=='service'&&!ui.wasPaused)g.act('resume');dirty=true;};
   // Guest orders stay live; management menus retain their pause behavior.
   const openMenu=menu=>{if(viewMode.transitioning||viewMode.viewing&&menu!=='settings')return;if(ui.menu===menu){closeMenu();return;}if(ui.menu)closeMenu();ui.wasPaused=g.paused;ui.menu=menu;ui.floorOpen=false;if(menu==='service'&&g.orders[0])announcedOrders.add(g.orders[0]);if(menu!=='service'&&(g.playing||g.closing)&&!g.paused)g.act('pause',{reason:'menu'});dirty=true;};
-  const run=(action,payload={})=>{const result=g.act(action,payload);dirty=true;return result;};
+  const run=(action,payload={})=>{const result=g.act(action,payload);syncPourMotion();dirty=true;return result;};
   function layoutTrackTitles(){
     const now=performance.now(),gap=24;
     for(const mask of hudRoot.querySelectorAll('.track-title')){
@@ -442,19 +442,50 @@ export async function startGame({root,assetsBase='./FastGame/art/',assets:predec
     if(css.querySelector('.pet-catalog-scroll'))css.querySelector('.pet-catalog-scroll').scrollTop=petScroll;
     resize();
     bindSettlementMotion();
-    pourCursor=css.querySelector("[data-pour-cursor]");lastPourMarker=g.pour?.marker;
+    pourAnimation?.cancel();pourAnimation=null;
+    pourCursor=css.querySelector('[data-pour-cursor]');syncPourMotion();
     viewMode.onHUDRendered();
     if(focusAction){const replacement=[...hudRoot.querySelectorAll('button[data-action]')].find(node=>node.dataset.action===focusAction&&node.dataset.payload===focusPayload);replacement?.focus({preventScroll:true});}
     if(ui.menu==='service'&&!orderDialogWasOpen&&!orientationBlocked)(css.querySelector('.order-dialog-actions button[data-action="prepare"]:not(:disabled)')||css.querySelector('.order-dialog-actions button:not(:disabled)'))?.focus({preventScroll:true});
     dirty=false;
   }
-  let nextHud=0,pourCursor=null,lastPourMarker;
-  function syncPourCursor(){
-    const marker=g.pour?.marker;
-    if(pourCursor&&marker!==undefined&&marker!==lastPourMarker){
-      lastPourMarker=marker;
-      pourCursor.style.transform='translate3d('+(marker*100)+'%,0,0)';
+  let nextHud=0,pourCursor=null,pourAnimation=null,pourMotion=null;
+  const markerTransform=marker=>'translate3d('+(marker*100)+'%,0,0)';
+  const timelineNow=()=>performance.now();
+  const elapsedAt=(motion,now)=>motion.base+(motion.started==null?0:Math.max(0,now-motion.started)/1000);
+  g.readPourElapsed=(p,stamp)=>{
+    if(pourMotion?.pour!==p)return undefined;
+    const now=timelineNow();
+    const time=Number.isFinite(stamp)&&stamp>0&&stamp<=now?stamp:now;
+    return elapsedAt(pourMotion,time);
+  };
+  function syncPourMotion(){
+    const p=g.pour;
+    if(!p){
+      pourAnimation?.cancel();pourAnimation=null;pourMotion=null;
+      return;
     }
+    const running=g.playing&&!g.paused&&!orientationBlocked,now=timelineNow();
+    if(pourMotion?.pour!==p)pourMotion={pour:p,base:p.elapsed,started:null};
+    const m=pourMotion;
+    if(running&&m.started==null)m.started=now;
+    if(!running&&m.started!=null){
+      m.base=elapsedAt(m,now);m.started=null;
+      pourAnimation?.cancel();pourAnimation=null;
+    }
+    if(!pourCursor)return;
+    if(running&&!pourAnimation&&typeof pourCursor.animate==='function'&&document.timeline?.currentTime!=null){
+      const end=p.duration;
+      const keys=[
+        {offset:0,transform:markerTransform(POUR_START)},
+        {offset:(1-POUR_START)/(POUR_SPEED*end),transform:markerTransform(1)},
+        {offset:(2-POUR_START)/(POUR_SPEED*end),transform:markerTransform(0)},
+        {offset:1,transform:markerTransform(pourMarkerAt(end))}
+      ];
+      pourAnimation=pourCursor.animate(keys,{duration:end*1000,easing:'linear',fill:'both'});
+      pourAnimation.startTime=m.started-m.base*1000;
+    }
+    if(!pourAnimation)pourCursor.style.transform=markerTransform(pourMarkerAt(elapsedAt(m,now)));
   }
   function update(){nextHud=performance.now()+50;const s=g.state,j=g.journey,r=g.reaction,m=g.metrics(),progress=Floor.progress(g.floor),goals=g.goals(),targets=g.goalTargets(),front=g.orders[0];const values={orderCount:g.orders.length?t('ORDERS ','대기 ')+g.orders.length+t('','건'):t('NO ORDERS','주문 대기'),frontPatience:front?t('PATIENCE ','대기 시간 ')+Math.ceil(front.patience)+t('s','초'):'',cash:money(s.money),fans:s.fans.toLocaleString(),time:hour(s.clock),nightClock:clock(j.secondsLeft),score:j.score.toLocaleString(),combo:j.combo,rank:rank(),xp:j.xp.toLocaleString(),profit:money(j.inProgress?s.money-j.openingCash:j.resultProfit,true),nowPlaying:((music.blocked||music.failed)&&!j.musicPaused?t('TAP PLAY: ','\uc7ac\uc0dd\uc744 \ub20c\ub7ec\uc8fc\uc138\uc694: '):!music.awake||j.musicPaused?t('PAUSED: ','\uc77c\uc2dc\uc815\uc9c0: '):!music.playing?t('STARTING: ','\uc7ac\uc0dd \uc900\ube44: '):t('NOW PLAYING: ','재생 중: '))+name(catalog.playlists[s.playlist]),staffCaption:t('STAFF ','직원 ')+g.availableWorkers+t(' / HOUSE OPEN','명 / 영업 중'),staffTitle:t('Staff Management ','직원 관리 ')+g.availableWorkers,frontOrder:front?`${front.name} — ${name(g.menuEntry(front.item))}`:t('No open orders. Enjoy the set!','대기 중인 주문이 없어요. 공연을 즐겨 보세요!'),queue:g.orders.slice(1).map(o=>`${o.name}: ${name(g.menuEntry(o.item))}`).join(' / '),satisfactionPct:`(${percent(s.satisfaction)}%)`,performancePct:`(${percent(s.performance)}%)`,opsStatus:s.activeEvent>=0?`${name(catalog.events[s.activeEvent])} ${clock(s.eventRemaining)} | ${t('POURS','서빙')} ${s.pours-s.eventStartPours}/${catalog.events[s.activeEvent].target} | ${t('STAFF','직원')} ${g.availableWorkers}`:`${t('STAFF','직원')} ${g.availableWorkers} | ${t('FACILITIES','시설')} ${s.upgrades.reduce((n,v)=>n+v,0)}/9 | ${t('SAVED AUTOMATICALLY','자동 저장')}`,toast:g.message,pourClock:g.pour?g.pour.remaining.toFixed(1)+t('s','초'):'',reactionClock:((r?.activeKind?r.secondsLeft:r?.cooldown)||0).toFixed(1)+t('s','초'),reactionCount:r?.activeKind?t('QUICK TAPS ','빠르게 연타 ')+`${r.presses} / ${r.activeKind===1?10:8}`:t('WATCH FOR THE NEXT PROMPT','다음 안내가 뜨면 다시 도전하세요'),reactionNumeric:r?.activeKind?`${r.presses} / ${r.activeKind===1?10:8}`:'',reactionFeedback:r?.activeKind?t('Tap repeatedly or press the displayed key within the time limit.','제한 시간 안에 버튼을 여러 번 터치하거나 표시된 키를 반복해서 누르세요.'):g.message,floorSummary:r?.activeKind?t('RESPOND NOW / TAP QUICKLY','지금 대응 / 빠르게 연타'):Floor.remaining(g.floor)>0?t('PAPER LEFT ','남은 정리량 ')+Floor.remaining(g.floor):g.floor.guestActive?t('A GUEST NEEDS HELP','도움이 필요한 손님'):t('WATCH FOR RANDOM EVENTS','무작위 돌발 상황 대기')};
     if(m.audienceVersion===Audience.version&&g.playing)values.opsStatus=t('AUDIENCE ','관객 ')+g.festival.liveAttendance+'/'+Audience.capacity(g.owner)+' · '+values.opsStatus;
@@ -547,9 +578,9 @@ export async function startGame({root,assetsBase='./FastGame/art/',assets:predec
     dirty=true;
   }
   function handleAction(action,p={}){if(orientationBlocked&&action!=='ui:fullscreen')return;if((viewMode.viewing||viewMode.transitioning)&&!['ui:viewMode','ui:musicPrevious','ui:musicNext','ui:musicToggle','playlist','ui:fullscreen','ui:settings'].includes(action)&&!(ui.menu==='settings'&&['ui:close','language','ui:holdPause'].includes(action))&&!(action==='ui:liveTab'&&p.tab==='music'))return;if(action.startsWith('ui:'))uiAction(action.slice(3),p);else{if(action==='deskWork')dayDesk.focus(p.task===1?'phone':'monitor');if(['menuItem','prepare'].includes(action)&&ui.menu==='service')closeMenu();if(['lobby','next','retry','start','continue','resume'].includes(action))ui.menu=null;const result=run(action,p);if(action==='menuItem'&&!result.success&&result.code==='wrong_item')ui.pendingService=true;if(action==='playlist'&&allowedTracks().includes(p.index)){run('musicState',{paused:false});music.select();}}if(g.phase!=='planning')dayDeskMusic.stop();if(action!=='ui:viewMode')wakeAudio();warmRelevantPatrons();}
-  const clickHandler=e=>{const b=e.target.closest('[data-action]');if(!b||!host.contains(b)||b.disabled)return;if(e.isTrusted&&b.dataset.action!=='ui:musicToggle')wakeSettlementSound();handleAction(b.dataset.action,JSON.parse(b.dataset.payload||'{}'));if(e.isTrusted)syncDayDeskMusic(true);};
+  const clickHandler=e=>{const b=e.target.closest('[data-action]');if(!b||!host.contains(b)||b.disabled)return;if(e.isTrusted&&b.dataset.action!=='ui:musicToggle')wakeSettlementSound();handleAction(b.dataset.action,b.dataset.action==='pourStop'?{stamp:e.timeStamp}:JSON.parse(b.dataset.payload||'{}'));if(e.isTrusted)syncDayDeskMusic(true);};
   const changeHandler=e=>{if(orientationBlocked)return;if(e.target.matches('[data-pet-menu-group]')){if(PET_SOUNDS_MENU_GROUPS.some(group=>group.id===e.target.value)){ui.petMenuGroup=e.target.value;const list=css.querySelector('.pet-catalog-scroll');if(list)list.scrollTop=0;dirty=true;}return;}if(e.target.matches('[data-desk-selected]')){dayDesk.focus('monitor');run('deskSelect',{selected:e.target.checked});}};
-  const keyHandler=e=>{if(orientationBlocked||viewMode.transitioning)return;if(viewMode.viewing){if(ui.menu==='settings'&&e.key==='Escape'&&!e.repeat){e.preventDefault();closeMenu();}return;}if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))return;const key=e.key.toLowerCase();if(key==='enter'&&e.target.matches?.('.pour-track')){e.preventDefault();handleAction('pourStop');return;}if(key===' '&&e.target.closest?.('[data-settlement-view] button'))return;if([' ','p','m','h','e','c','f','1','2','3','4','5','6','escape'].includes(key))e.preventDefault();if(key==='c'||key==='f')handleAction('quick',{kind:key==='c'?1:2});else if(key===' '){if(g.pour)handleAction('pourStop');}else if(/^[1-6]$/.test(key))handleAction('menuItem',{item:+key-1});else if(key==='e')handleAction('prepare');else if(key==='m')uiAction('service',{});else if(key==='h')uiAction('floor',{});else if(key==='p'||key==='escape'){if(ui.menu){const service=ui.menu==='service';closeMenu();if(service&&key==='p')handleAction('pause');}else if(ui.floorOpen){ui.floorOpen=false;dirty=true;}else if(g.phase==='guide')handleAction('lobby');else handleAction(g.paused?'resume':'pause');}};
+  const keyHandler=e=>{if(orientationBlocked||viewMode.transitioning)return;if(viewMode.viewing){if(ui.menu==='settings'&&e.key==='Escape'&&!e.repeat){e.preventDefault();closeMenu();}return;}if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))return;const key=e.key.toLowerCase();if(key==='enter'&&e.target.matches?.('.pour-track')){e.preventDefault();handleAction('pourStop',{stamp:e.timeStamp});return;}if(key===' '&&e.target.closest?.('[data-settlement-view] button'))return;if([' ','p','m','h','e','c','f','1','2','3','4','5','6','escape'].includes(key))e.preventDefault();if(key==='c'||key==='f')handleAction('quick',{kind:key==='c'?1:2});else if(key===' '){if(g.pour)handleAction('pourStop',{stamp:e.timeStamp});}else if(/^[1-6]$/.test(key))handleAction('menuItem',{item:+key-1});else if(key==='e')handleAction('prepare');else if(key==='m')uiAction('service',{});else if(key==='h')uiAction('floor',{});else if(key==='p'||key==='escape'){if(ui.menu){const service=ui.menu==='service';closeMenu();if(service&&key==='p')handleAction('pause');}else if(ui.floorOpen){ui.floorOpen=false;dirty=true;}else if(g.phase==='guide')handleAction('lobby');else handleAction(g.paused?'resume':'pause');}};
   function wakeAudio(){
     if(orientationBlocked){music.suspend();return;}
     if(!['playing','closing','guide','results'].includes(g.phase)){
@@ -571,7 +602,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',assets:predec
   const structure=()=>{const j=g.journey,p=j.booking,r=g.reaction;return JSON.stringify([g.phase,g.language,g.owner,g.paused,ui,j.guideStep,p?.deskVersion,p?.freewillSelected,p?.deskDoneMask,p?.showId,p?.ticketTier,p?.promotions,p?.campaignStage,p?.soundcheckMinutes,p?.entranceMusicChoice,p?.secondSetIntro,p?.encoreSeed,p?.encoreChoice,ui.menu==='service'&&!ui.petMenuOpen?petOrderManager(g)?.mood:null,j.completedNights,g.state.playlist,g.orders[0]?.id,g.orders[0]?.item,p?.venue,g.phase==='planning'?g.state.money:ui.menu==='operations'?g.state.money:0,g.state.staff,g.state.upgrades,g.state.activeEvent,g.state.wageDebt>0,!!g.pour,g.pour?.item,r?.activeKind,r?.activeStage,r?.cooldown>0,g.guestExitFinished,j.musicPaused,j.afterShow?.departureStarted]);};
   // Focus changes do not pause the venue or its music. Hidden tabs use a timer
   // for the same game rules, while visible windows keep smooth canvas frames.
-  const frame=(now,dt,{hidden})=>{if(stopped)return;syncOrientation();g.setMusicPlaybackActive(music.playing);g.setViewServiceActive(viewMode.viewing&&g.playing);g.setViewClosingActive(viewMode.viewing&&g.closing);if(!orientationBlocked)g.tick(dt);warmRelevantPatrons();syncMusic();syncDayDeskMusic();if(previousPhase!==g.phase){if(g.phase==='results'&&['playing','closing','guide'].includes(previousPhase))freshSettlement=settlementKey();if(g.phase==='planning')dayDesk.reset(now);if(!['playing','closing'].includes(g.phase)){viewMode.reset();g.setViewServiceActive(false);g.setViewClosingActive(false);viewReturnTab=null;}ui.menu=null;ui.floorOpen=false;previousPhase=g.phase;dirty=true;}maybeOrderPopup();const key=structure();if((dirty||key!==lastKey)&&!viewMode.transitioning){rebuild();lastKey=key;nextHud=0;}if(!hidden){syncPourCursor();if(now>=nextHud)update();}if(settlementNodes)syncSettlementMotion();if(!hidden)world.render(now,worldState());};
+  const frame=(now,dt,{hidden})=>{if(stopped)return;if(g.pour)syncPourMotion();g.setMusicPlaybackActive(music.playing);g.setViewServiceActive(viewMode.viewing&&g.playing);g.setViewClosingActive(viewMode.viewing&&g.closing);if(!orientationBlocked)g.tick(dt);warmRelevantPatrons();syncMusic();syncDayDeskMusic();if(previousPhase!==g.phase){if(g.phase==='results'&&['playing','closing','guide'].includes(previousPhase))freshSettlement=settlementKey();if(g.phase==='planning')dayDesk.reset(now);if(!['playing','closing'].includes(g.phase)){viewMode.reset();g.setViewServiceActive(false);g.setViewClosingActive(false);viewReturnTab=null;}ui.menu=null;ui.floorOpen=false;previousPhase=g.phase;dirty=true;}maybeOrderPopup();const key=structure();if((dirty||key!==lastKey)&&!viewMode.transitioning){rebuild();lastKey=key;nextHud=0;}if(!hidden&&now>=nextHud)update();if(settlementNodes)syncSettlementMotion();if(!hidden)world.render(now,worldState());};
   const gameLoop=createBackgroundLoop({onframe:frame});
   host.addEventListener('click',clickHandler);host.addEventListener('change',changeHandler);document.addEventListener('keydown',keyHandler);const observer=new ResizeObserver(resize);observer.observe(host);g.onchange=()=>{};
   const statsResume=()=>playStats.resume(),statsVisibility=()=>{syncDayDeskMusic();if(!document.hidden)statsResume();};

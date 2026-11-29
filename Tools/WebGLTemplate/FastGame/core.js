@@ -18,6 +18,11 @@ import {distance,walkable,reserved,setRoute,setCrowdRoute,move,FF_LAYOUT,FREEBIR
 import {createAfterShow,sanitizeAfterShow,syncAfterShow,restoreAfterShow,ownsAfterShowActor,tickAfterShow} from './aftershow.js';
 import {createDrunkIncident,sanitizeDrunkIncident,syncDrunkIncident,restoreDrunkIncident,tickDrunkIncident} from './drunk-incident.js';
 export {catalog,Booking,Floor,Challenges};
+export const POUR_START=.04,POUR_SPEED=.82,POUR_DURATION=3;
+export function pourMarkerAt(elapsed){
+  const phase=(POUR_START+elapsed*POUR_SPEED)%2;
+  return phase<=1?phase:2-phase;
+}
 export const SAVE_KEY='SimBar.Operations.v1';
 const OWNER_KEY='SimBar.Owner',LANGUAGE_KEY='SimBar.Language';
 const VENUE_SAVE_IDS=['freebird','ff','pet-sounds'];
@@ -407,7 +412,7 @@ export class SimBarGame{
         this._newNight();break;
       case'menuItem':if(!this.menuEntry(p.item))return this._done(false,'unavailable');this.selectedItem=p.item;if(this.pauseReason==='menu'){this.paused=false;this.pauseReason='';}r=this._startPour(this.selectedItem);break;
       case'prepare':r=this._startPour(this.orders[0]?.item??this.selectedItem);break;
-      case'pourStop':r=this._stopPour();break;
+      case'pourStop':r=this._stopPour(p.stamp);break;
       case'hire':case'upgrade':case'event':case'payDebt':r=this._manage(type,idx);if(!r.success)this._say(...(messages[r.code]||messages.unavailable));break;
       case'quick':r=this._quick(+p.kind);break;
       case'festival':r=this._festivalAction(p.id);break;
@@ -666,9 +671,17 @@ export class SimBarGame{
     if(!this.playing||this.paused||this.pour||this._inputGuard>0)return{success:false,code:'unavailable'};
     const front=this.orders[0];if(!front){this._say('아직 주문이 없어요. 공연을 즐겨 보세요!','No orders yet. Enjoy the set!');return{success:false,code:'no_orders'};}
     if(front.item!==item){this._feedbackDisappointment(front.id,'wrong-item',.35);this._mistake();this._inputGuard=.15;this._say('손님의 주문과 다른 메뉴예요.','That is not the guest’s order.');return{success:false,code:'wrong_item'};}
-    this.pour={item,elapsed:0,duration:3,remaining:3,marker:.04,target:.65+Math.sin(this.state.pours*.87+item*2.1)*.1,perfectWidth:this.journey.challenge?.09:.16,goodWidth:this.journey.challenge?.28:.4,orderId:front.id};this._inputGuard=.12;return{success:true,code:'pour_started'};
+    this.pour={item,elapsed:0,duration:POUR_DURATION,remaining:POUR_DURATION,marker:POUR_START,target:.65+Math.sin(this.state.pours*.87+item*2.1)*.1,perfectWidth:this.journey.challenge?.09:.16,goodWidth:this.journey.challenge?.28:.4,orderId:front.id};this._inputGuard=.12;return{success:true,code:'pour_started'};
   }
-  _stopPour(){if(!this.pour||!this.playing||this.paused||this._inputGuard>0)return{success:false,code:'unavailable'};const d=Math.abs(this.pour.marker-this.pour.target),q=d<=this.pour.perfectWidth*.5?1:d<=this.pour.goodWidth*.5?.65:.2;return this._finishPour(q);}
+  _stopPour(stamp){
+    const p=this.pour;
+    if(!p||!this.playing||this.paused||this._inputGuard>0)return{success:false,code:'unavailable'};
+    const elapsed=this.readPourElapsed?.(p,stamp);
+    if(Number.isFinite(elapsed)&&elapsed>=p.duration)return this._finishPour(.2);
+    const marker=Number.isFinite(elapsed)?pourMarkerAt(elapsed):p.marker;
+    const d=Math.abs(marker-p.target),q=d<=p.perfectWidth*.5?1:d<=p.goodWidth*.5?.65:.2;
+    return this._finishPour(q);
+  }
   _finishPour(quality){const p=this.pour;if(!p||this.orders[0]?.id!==p.orderId){this.pour=null;return{success:false,code:'stale_order'};}this.pour=null;this._inputGuard=.15;this.lastQuality=quality;return this._serve(p.item,false,quality);}
   _mistake(){const j=this.journey;j.mistakes++;j.combo=0;j.manualStreak=0;j.feverSeconds=0;j.feverCharge=0;}
   _serve(item,automatic,quality,context=null){
@@ -721,7 +734,12 @@ export class SimBarGame{
         if(this.owner===2&&s.upgrades[2]>0){this._vipRetry=Math.max(0,(this._vipRetry||0)-dt);if(!this._vipRetry){this._fillPetVipSeats();this._vipRetry=2;}}
         this._festivalTick(dt);
       }
-      if(this.pour){this.pour.elapsed+=dt;this.pour.remaining=Math.max(0,3-this.pour.elapsed);const v=(.04+this.pour.elapsed*.82)%2;this.pour.marker=v<=1?v:2-v;if(!this.pour.remaining)this._finishPour(.2);}
+      if(this.pour){
+        const p=this.pour,elapsed=this.readPourElapsed?.(p);
+        p.elapsed=Number.isFinite(elapsed)?elapsed:p.elapsed+dt;
+        p.remaining=Math.max(0,p.duration-p.elapsed);p.marker=pourMarkerAt(p.elapsed);
+        if(!p.remaining)this._finishPour(.2);
+      }
       this._opsTick(dt);s.clock=18+6*(1-j.secondsLeft/180);if(!frozen)this._requestTimer-=dt;if(!frozen&&this._requestTimer<=0){this._createOrder();this._requestTimer=(4.5+this._random()*3)*(this._onDuty(2)?.9:1)*(s.activeEvent===2?.7:1)*(j.challenge?.72:1.18)*this.metrics().orderIntervalMultiplier*this.festival.orderMultiplier;}
       if(!frozen)for(const o of this.orders)if(!this.pour||o.id!==this.pour.orderId)o.patience-=dt;
       if(this.orders[0]?.patience<=0&&!this.pour){const missed=this.orders.shift();this._feedbackDisappointment(missed.id,'timeout');s.fans=Math.max(0,s.fans-3);this._mistake();this._routeOrders();this._say('손님이 주문을 받지 못하고 떠났어요.','A guest left without their order.');}
