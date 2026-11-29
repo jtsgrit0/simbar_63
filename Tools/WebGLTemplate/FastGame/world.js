@@ -783,6 +783,7 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     drawables.sort((a,b)=>a.depth-b.depth);for(const item of drawables)item.draw();airborne();orderBubbles(state);ctx.restore();
   }
   function worldToScreen(x,z,y=0){const p=project(x,z,y);return{x:(p.x+offsetX)*cssW/width,y:(p.y+offsetY)*cssH/height};}
+  function venuePixelToScreenY(y){return (y+offsetY)*cssH/height;}
   function getVenueBounds(){const left=Math.max(0,(28+offsetX)*cssW/width),right=Math.min(cssW,(932+offsetX)*cssW/width),top=offsetY*cssH/height,bottom=(REF_H+offsetY)*cssH/height;return{left,top,right,bottom,width:right-left,height:bottom-top};}
   function renderOverview(target,state=getState()){
     selectVenue(state);roomLayers();
@@ -959,5 +960,5 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     });
   }
   function getInspectorPresentation(state=getState()){selectVenue(state);return(state.actors||[]).filter(a=>a.role==='inspector'&&a.visible!==false).map(a=>({id:a.id,moving:!!a.moving,...inspectorFrame(a)}));}
-  return{render,resize,destroy,worldToScreen,project,getVenueBounds,renderOverview,getBandPresentation,getAudiencePresentation,getInspectorPresentation,getVenueFeaturePresentation:state=>pixelVenueFeatures(state||getState())};
+  return{render,resize,destroy,worldToScreen,project,getVenueBounds,venuePixelToScreenY,renderOverview,getBandPresentation,getAudiencePresentation,getInspectorPresentation,getVenueFeaturePresentation:state=>pixelVenueFeatures(state||getState())};
 }

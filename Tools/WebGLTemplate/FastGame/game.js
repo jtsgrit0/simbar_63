@@ -415,7 +415,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',assets:predec
     if(petCatalog||compact&&pour){
       // Keep the full authored stage clear, including Freebird's front steps.
       const stageBottom={freebird:412,ff:400,original:395}[ownerVenue(g.owner).key]||395;
-      const protectedBottom=world.getVenueBounds().top+stageBottom*box.height/canvas.height;
+      const protectedBottom=world.venuePixelToScreenY(stageBottom);
       height=Math.max(1,Math.min(height,Math.floor(box.height-bottom-protectedBottom-4)));
     }
     dock.style.left=x+'px';dock.style.width=width+'px';dock.style.bottom=bottom+'px';dock.style.height=height+'px';
