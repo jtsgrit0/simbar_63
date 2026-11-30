@@ -10,7 +10,7 @@ import {Audience} from './audience.js';
 import {assignPatronModels} from './patron-models.js';
 import {Festival} from './festival.js';
 import {formationAction,canForm,planFormation,startFormation,tickFormation,cancelFormation,snapshotFormation,restoreFormation} from './festival-formations.js';
-import {canCrowdSurf,startCrowdSurf,tickCrowdSurf,clearCrowdSurf,snapshotCrowdSurf,restoreCrowdSurf} from './festival-surf.js';
+import {canCrowdSurf,planCrowdSurf,startCrowdSurf,tickCrowdSurf,clearCrowdSurf,snapshotCrowdSurf,restoreCrowdSurf} from './festival-surf.js';
 import {Inspection} from './inspection.js';
 import {SpectatorFeedback} from './spectator-feedback.js';
 import {ownerVenue,PETSOUNDS_STANDING_SPOTS,PET_VIP_SEATS} from './owner-venues.js';
@@ -511,7 +511,8 @@ export class SimBarGame{
     if((formationAction(id)||id==='surf')&&this.journey.secondsLeft<selected.duration+.25)return{success:false,code:'unavailable'};
     if(state.remaining>0||state.globalRemaining>0||state.cooldowns[id]>0)return{success:false,code:'festival_cooldown'};
     const plan=formationAction(id)?planFormation(this,id,eligible):null;
-    if(formationAction(id)&&!plan||id==='surf'&&!canCrowdSurf(this,eligible,true)
+    const surf=id==='surf'?planCrowdSurf(this,eligible):null;
+    if(formationAction(id)&&!plan||id==='surf'&&!surf.length
       ||(id==='skank'||id==='flash')&&!eligible.length)return{success:false,code:'unavailable'};
     const result=Festival.begin(state,id);if(!result.success)return result;
     state.venueOwner=this.owner;
@@ -520,7 +521,7 @@ export class SimBarGame{
     this._requestTimer=Math.min(this._requestTimer,2.2*this.festival.orderMultiplier);
     if(plan)startFormation(this,plan);
     else for(const actor of eligible){actor.festivalAction=id;actor.festivalSerial=state.serial;actor.festivalRemaining=state.remaining;actor.festivalDuration=state.duration;}
-    if(id==='surf')startCrowdSurf(this,eligible);
+    if(surf)startCrowdSurf(this,surf);
     this._say(definition.ko+'! 호응이 높을수록 칵테일 주문과 현장 관객이 늘어나요.',definition.en+'! A responsive crowd brings more cocktail orders and walk-in guests.');
     return{success:true,code:'festival_started',id};
   }

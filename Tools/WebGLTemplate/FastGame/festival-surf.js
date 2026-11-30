@@ -6,6 +6,10 @@ const planCache = new WeakMap();
 const SIDE = .58;
 const FRONT = .66;
 const spacing = .36;
+const closer = (dx,dz,r) => {
+  const delta=dx*dx+dz*dz-r*r;
+  return Math.abs(delta)<=1e-12?Math.hypot(dx,dz)<r:delta<0;
+};
 const cap = (value, min, max) => Math.max(min, Math.min(max, value));
 const xy = ({x, z}) => ({x, z});
 const mix = (a, b, t) => ({x:a.x + (b.x-a.x)*t, z:a.z + (b.z-a.z)*t});
@@ -22,13 +26,17 @@ const line = (game, a, b) => {
 function getPlans(game, eligible, serial, limit=2, availabilityOnly=false) {
   const floor = eligible.filter(a => member(a) && open(game,a));
   if(floor.length < 4) return [];
-  const choices=[];
+  const choices=[], early=[], bodies=game.actors.filter(o=>o.visible!==false&&o.role!=='band');
   for (let i=0;i<floor.length;i++) {
     const lead=floor[(i+serial)%floor.length];
     const near=floor.filter(a=>a!==lead&&distance(a,lead)<=NEAR)
       .sort((a,b)=>distance(a,lead)-distance(b,lead)).slice(0,5);
     if(near.length<3) continue;
     const origin=xy(lead);
+    const neighbors=new Set(near);
+    // All route points are within 1.45 + 1.28 + .66 of the origin.
+    const vicinity=bodies.filter(o=>Math.abs(o.x-origin.x)<4&&Math.abs(o.z-origin.z)<4);
+    const reachPenalty=near.slice(0,3).some(o=>distance(o,lead)>2.7)*.55;
     let best;
     for(let turn=0;turn<12;turn++){
       const angle=(turn+(serial%12))*Math.PI/6;
@@ -50,21 +58,35 @@ function getPlans(game, eligible, serial, limit=2, availabilityOnly=false) {
         for(const curve of [-.57,.57,0]){
           const exit={x:Math.cos(angle+curve),z:Math.sin(angle+curve)};
           const end=offset(handoff,exit,lastDistance),leftEnd=offset(end,lateral,-SIDE),relayEnd=offset(end,axis,FRONT);
-          if(!line(game,handoff,end)||!line(game,leftMid,leftEnd)||!line(game,relay,relayEnd))continue;
           if(distance(rightMid,relayEnd)<.49||distance(rightMid,leftEnd)<.65)continue;
+          // Routes are shared by every candidate team in this placement.
+          const points=[left,right,leftMid,rightMid,relay,leftEnd,relayEnd,end];
+          const blockers=vicinity.filter(o=>o!==lead&&points.some(p=>closer(o.x-p.x,o.z-p.z,spacing)));
+          if(blockers.length>3||blockers.some(o=>!neighbors.has(o)))continue;
+          if(!line(game,handoff,end)||!line(game,leftMid,leftEnd)||!line(game,relay,relayEnd))continue;
+          let penalties;
           for(const a of leftCandidates){
             for(const b of rightCandidates){
               if(b===a)continue;
               for(const c of relayCandidates){
                 if(c===a||c===b)continue;
-                const team=new Set([lead,a,b,c]);
-                const outside=game.actors.filter(o=>o.visible!==false&&o.role!=='band'&&!team.has(o));
-                if([left,right,leftMid,rightMid,relay,leftEnd,relayEnd,end].some(p=>outside.some(o=>distance(o,p)<spacing)))continue;
+                if(blockers.some(o=>o!==a&&o!==b&&o!==c))continue;
                 if(availabilityOnly)return [true];
+                if(!penalties){
+                  const lanes=[[left,leftMid],[right,rightMid],[leftMid,leftEnd],[relay,relayEnd]];
+                  penalties=[];
+                  for(const o of vicinity)if(o!==lead){
+                    let hits=0;
+                    for(const [s,e] of lanes)if(nearSegment(s,e,o,.38))hits++;
+                    if(hits)penalties.push([o,hits*1.8]);
+                  }
+                }
+                let interference=0;
+                for(const [o,penalty] of penalties)if(o!==a&&o!==b&&o!==c)interference+=penalty;
                 const score=(distance(a,left)+distance(b,right))*.63+distance(c,relay)*.51
                   -(.30*(firstDistance+lastDistance))+(curve===0?.12:0)
-                  +outside.reduce((sum,o)=>sum+[[left,leftMid],[right,rightMid],[leftMid,leftEnd],[relay,relayEnd]].filter(([s,e])=>clearance(s,e,o)<.38).length*1.8,0)
-                  +near.slice(0,3).some(o=>distance(o,lead)>2.7)*.55;
+                  +interference
+                  +reachPenalty;
                 if(!best||score<best.score)best={lead,a,b,c,origin,handoff,end,left,leftMid,leftEnd,right,rightMid,relay,relayEnd,score};
               }
             }
@@ -73,6 +95,13 @@ function getPlans(game, eligible, serial, limit=2, availabilityOnly=false) {
       }
     }
     if(best){
+      // Prefer the first safe simultaneous pair; crowded approaches need
+      // the existing exhaustive score ordering.
+      if(limit===2&&cleanApproach(best,vicinity)){
+        const second=early.find(other=>!conflict(best,other));
+        if(second)return [second,best].sort((a,b)=>a.score-b.score);
+        early.push(best);
+      }
       choices.push(best);
       if(limit===1)return choices;
     }
@@ -80,18 +109,27 @@ function getPlans(game, eligible, serial, limit=2, availabilityOnly=false) {
   choices.sort((a,b)=>a.score-b.score);
   const chosen=[];
   for(const team of choices){
-    if(chosen.some(other=>[team.lead,team.a,team.b,team.c].some(actor=>[other.lead,other.a,other.b,other.c].includes(actor))||
-      [team.origin,team.handoff,team.end].some(p=>[other.origin,other.handoff,other.end].some(q=>distance(p,q)<2.6))))continue;
+    if(chosen.some(other=>conflict(team,other)))continue;
     chosen.push(team);
     if(chosen.length>=limit)break;
   }
   return chosen;
 }
 
-function clearance(a,b,p){
+function cleanApproach(team,bodies){
+  return [[team.a,team.left],[team.b,team.right]].every(([actor,p])=>
+    distance(actor,p)<=1.85&&bodies.every(o=>o===actor||!nearSegment(actor,p,o,.39)));
+}
+
+function conflict(team,other){
+  return [team.lead,team.a,team.b,team.c].some(actor=>[other.lead,other.a,other.b,other.c].includes(actor))||
+    [team.origin,team.handoff,team.end].some(p=>[other.origin,other.handoff,other.end].some(q=>distance(p,q)<2.6));
+}
+
+function nearSegment(a,b,p,r){
   const dx=b.x-a.x,dz=b.z-a.z;
   const u=cap(((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
-  return distance(mix(a,b,u),p);
+  return closer(a.x+dx*u-p.x,a.z+dz*u-p.z,r);
 }
 
 function stateSerial(game){return Number(game.journey?.festival?.serial)||0;}
@@ -121,9 +159,12 @@ function claim(actor, team, serial, duration, lead=false){
   }
 }
 
-export function startCrowdSurf(game, eligible){
+export function planCrowdSurf(game, eligible){
+  return getPlans(game,eligible,stateSerial(game)+1);
+}
+
+export function startCrowdSurf(game, selected){
   const serial=stateSerial(game);
-  const selected=getPlans(game,eligible,serial);
   if(!selected.length)return false;
   const duration=game.journey.festival.duration;
   for(const team of selected){
