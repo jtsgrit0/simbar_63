@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101417">
+  <title>SimBar</title>
+  <style>
+    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101417}
+    #display{box-sizing:border-box;width:100%;height:100vh;height:100dvh;overflow:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);background:#101417}
+    #viewport{position:relative;width:100%;height:100%;overflow:hidden}
+    #simbar-landscape-frame{position:absolute;top:0;left:0;display:block;border:0;transform-origin:0 0}
+  </style>
+</head>
+<body>
+  <main id="display"><div id="viewport"></div></main>
+  <script>
+    (() => {
+      const display=document.getElementById('display'),viewport=document.getElementById('viewport');
+      const frame=document.createElement('iframe');
+      frame.id='simbar-landscape-frame';
+      frame.title='SIMBAR';
+      let previous='';
+      function fit(){
+        const w=viewport.clientWidth,h=viewport.clientHeight;
+        if(w<1||h<1||previous===w+'x'+h)return;
+        previous=w+'x'+h;
+        const sideways=h>w;
+        frame.style.width=(sideways?h:w)+'px';
+        frame.style.height=(sideways?w:h)+'px';
+        frame.style.transform=sideways?'translateX('+w+'px) rotate(90deg)':'none';
+        display.dataset.rotated=String(sideways);
+      }
+      const active=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+      window.simbarLandscapeDisplay={
+        active,
+        toggle(){
+          if(active())return document.exitFullscreen?.()??document.webkitExitFullscreen?.();
+          return display.requestFullscreen?.()??display.webkitRequestFullscreen?.();
+        },
+        onChange(fn){
+          document.addEventListener('fullscreenchange',fn);
+          document.addEventListener('webkitfullscreenchange',fn);
+        }
+      };
+      fit();
+      const game=new URL('./',location.href);
+      game.search=location.search;
+      game.hash=location.hash;
+      frame.src=game.href;
+      viewport.append(frame);
+      new ResizeObserver(fit).observe(viewport);
+      window.addEventListener('pageshow',fit);
+      try{history.replaceState(history.state,'',game.href);}catch{}
+    })();
+  </script>
+</body>
+</html>

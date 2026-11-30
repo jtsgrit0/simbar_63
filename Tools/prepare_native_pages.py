@@ -224,6 +224,7 @@ def prepare_native_pages(source=SOURCE, output=PROJECT / "docs", *, template=TEM
         raise RuntimeError("Unresolved native HTML template placeholder.")
     # Preserve unrelated project mockups, the Unity fallback and prior release.
     (output / "index.html").write_text(index, encoding="utf-8", newline="\n")
+    shutil.copyfile(source / "mobile-landscape.html", output / "mobile-landscape.html")
     (output / ".nojekyll").touch()
     previous = []
     for path in releases.iterdir():

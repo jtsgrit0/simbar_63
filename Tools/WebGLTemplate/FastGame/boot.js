@@ -33,9 +33,12 @@ try{
   document.getElementById('loading-panel')?.remove();
   document.getElementById('error-panel').hidden=true;
   shell.dataset.playerState='ready';full.disabled=false;
-  const toggle=async()=>{const active=document.fullscreenElement||document.webkitFullscreenElement;try{if(active)await(document.exitFullscreen?.()??document.webkitExitFullscreen?.());else await(shell.requestFullscreen?.()??shell.webkitRequestFullscreen?.());}catch{};app.canvas.focus({preventScroll:true});};
+  let display=null;
+  try{if(window.frameElement?.id==='simbar-landscape-frame')display=window.parent.simbarLandscapeDisplay;}catch{}
+  const toggle=async()=>{const active=document.fullscreenElement||document.webkitFullscreenElement;try{if(display)await display.toggle();else if(active)await(document.exitFullscreen?.()??document.webkitExitFullscreen?.());else await(shell.requestFullscreen?.()??shell.webkitRequestFullscreen?.());}catch{};app.canvas.focus({preventScroll:true});};
   full.addEventListener('click',toggle);
-  const sync=()=>full.setAttribute('aria-pressed',String(!!(document.fullscreenElement||document.webkitFullscreenElement)));
+  const sync=()=>full.setAttribute('aria-pressed',String(display?display.active():!!(document.fullscreenElement||document.webkitFullscreenElement)));
+  display?.onChange(sync);
   document.addEventListener('fullscreenchange',sync);document.addEventListener('webkitfullscreenchange',sync);
   // The world, live actors, game logic and every essential UI asset exist here.
   // This is not an HTML shell waiting for another engine to initialize.

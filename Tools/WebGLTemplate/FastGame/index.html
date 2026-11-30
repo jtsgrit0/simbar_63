@@ -6,6 +6,18 @@
   <meta name="theme-color" content="#101417">
   <meta name="description" content="SimBar — 라이브 음악 바 운영 게임">
   <title>SimBar</title>
+  <script>
+    (() => {
+      if(window.self!==window.top||!/^https?:$/.test(location.protocol))return;
+      const touchDevice=navigator.userAgentData?.mobile||/Android|iPhone|iPod|iPad/i.test(navigator.userAgent)
+        ||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+      if(!touchDevice)return;
+      const display=new URL('mobile-landscape.html',location.href);
+      display.search=location.search;
+      display.hash=location.hash;
+      location.replace(display);
+    })();
+  </script>
   <link rel="icon" href="TemplateData/favicon.ico">
   __SIMBAR_ASSET_HINTS__
   <link rel="stylesheet" href="__SIMBAR_STYLESHEET__">
