@@ -403,15 +403,28 @@ export class SimBarGame{
       case'ticket':
         if(this.phase!=='planning'||Booking.isDesk(j.booking)&&!Booking.isCampaign(j.booking)||!Number.isInteger(p.tier)||p.tier<0||p.tier>2)return this._done(false);
         r=Booking.setTicket(j.booking,p.tier)||r;this.state.clock=Booking.hour(j.booking);break;
-      case'launch':
+      case'launch': {
+        let lockedUsingDefaults=false;
         if(this.phase!=='planning'||!this._activePlan())return this._done(false);
+        if(p.useLineupDefaults===true&&Booking.isPetSoundsLater(j.booking,this.owner)&&!this.metrics().canLaunch){
+          const plan=clone(j.booking),options=Booking.campaignOptions(plan);
+          const show=plan.showId||options.find(option=>!option.locked)?.id;
+          if(!show||!options.some(option=>option.id===show&&!option.locked))return this._done(false,'desk_incomplete');
+          if(!Booking.selectShow(plan,show).success)return this._done(false,'desk_incomplete');
+          const choice=Encore.effect(plan)?plan.encoreChoice:0;
+          if(!Booking.setEncoreChoice(plan,choice).success)return this._done(false,'desk_incomplete');
+          const locked=Booking.lockDesk(plan,j.bookingCareer);
+          if(!locked.success)return this._done(false,locked.code);
+          j.booking=plan;lockedUsingDefaults=true;
+        }
         if(Booking.isPetSoundsJulyPilot(j.booking,this.owner,j.completedNights)&&!j.booking.entranceMusicChoice)return this._done(false,'desk_incomplete');
         if(Booking.isPetSoundsDoublePilot(j.booking,this.owner,j.completedNights)&&!j.booking.secondSetIntro)return this._done(false,'desk_incomplete');
         if((Booking.isPetSoundsEncore(j.booking,this.owner,j.completedNights)||Booking.isPetSoundsLater(j.booking,this.owner))&&!Encore.effect(j.booking))return this._done(false,'desk_incomplete');
-        if(Booking.isDesk(j.booking)){r=Booking.lockDesk(j.booking,j.bookingCareer);if(!r.success)return this._done(false,r.code);}else Booking.lock(j.booking);
+        if(!lockedUsingDefaults){if(Booking.isDesk(j.booking)){r=Booking.lockDesk(j.booking,j.bookingCareer);if(!r.success)return this._done(false,r.code);}else Booking.lock(j.booking);}
         if(LaterDesk.enabled(j.booking)&&this.owner===2)j.petDeskHistory=LaterDesk.consume(j.booking,j.petDeskHistory);
         j.showcaseLineup=sanitizeShowcase(p.showcaseLineup);
         this._newNight();break;
+      }
       case'menuItem':if(!this.menuEntry(p.item))return this._done(false,'unavailable');this.selectedItem=p.item;if(this.pauseReason==='menu'){this.paused=false;this.pauseReason='';}r=this._startPour(this.selectedItem);break;
       case'prepare':r=this._startPour(this.orders[0]?.item??this.selectedItem);break;
       case'pourStop':r=this._stopPour(p.stamp);break;

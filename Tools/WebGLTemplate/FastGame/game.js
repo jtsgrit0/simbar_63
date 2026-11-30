@@ -158,10 +158,15 @@ export async function startGame({root,assetsBase='./FastGame/art/',assets:predec
   const preserveExternalAudio=()=>appleMobile&&(showcaseDesk.externalAudio||showcaseLineup().length>0);
   const canLaunchShowcase=()=>!orientationBlocked&&g.phase==='planning'&&g.metrics().canLaunch===true;
   let showcasePlayback=null;
-  const showcaseDesk=createShowcaseDesk({host,t,asset,owner:()=>g.owner,canLaunch:canLaunchShowcase,
+  const canUseLineupDefaults=()=>{
+    if(orientationBlocked||g.phase!=='planning')return false;
+    const m=g.metrics(),showId=g.journey.booking?.showId;
+    return m.petSoundsLater===true&&m.campaignOptions.some(option=>!option.locked&&(!showId||option.id===showId));
+  };
+  const showcaseDesk=createShowcaseDesk({host,t,asset,owner:()=>g.owner,canLaunch:canLaunchShowcase,canUseLineupDefaults,
     booking:()=>monitorBooking({g,t,name}),info:()=>({day:g.journey.day,cash:money(g.state.money),ready:canLaunchShowcase(),operation:ui.menu==='operations'?operations():''}),
-    launch:(lineup,videoConfig)=>{
-    const result=run('launch',{showcaseLineup:lineup});
+    launch:(lineup,videoConfig,useLineupDefaults)=>{
+    const result=run('launch',{showcaseLineup:lineup,useLineupDefaults});
     if(result.success){showcasePlayback=videoConfig;ui.menu=null;dayDeskMusic.stop();music.suspend();warmRelevantPatrons();}
     return result;
   }});
