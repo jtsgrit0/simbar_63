@@ -12,7 +12,7 @@ const owners=[
   ['PET SOUNDS','Jaiden','\uc81c\uc774\ub4e0','jaiden','owner-pet.png','Pick one pop act and one jazz act. I want the voices and instruments to fit together.','\ud31d \ud55c \ud300, \uc7ac\uc988 \ud55c \ud300\ubd80\ud130 \uace8\ub77c\ubcf4\uc790. \ubaa9\uc18c\ub9ac\uc640 \uc545\uae30 \uc18c\ub9ac\uac00 \uc798 \uc5b4\uc6b8\ub9ac\uba74 \uc88b\uaca0\uc5b4.']
 ];
 const genres=[
-  ['all','All','\uc804\uccb4'],['metal','Metal','\uba54\ud0c8'],['rock','Rock','\ub85d',['\ub77d','alternative rock','\uc5bc\ud130\ub108\ud2f0\ube0c \ub77d']],['punk','Punk','\ud391\ud06c'],
+  ['all','All','\uc804\uccb4'],['linked','YouTube ready','YouTube \uc5f0\uacb0 \ud300'],['metal','Metal','\uba54\ud0c8'],['rock','Rock','\ub85d',['\ub77d','alternative rock','\uc5bc\ud130\ub108\ud2f0\ube0c \ub77d']],['punk','Punk','\ud391\ud06c'],
   ['pop','Pop','\ud31d'],['electronic','Electronic','\uc77c\ub809\ud2b8\ub85c\ub2c9'],['unknown','Unclassified','\ubbf8\ubd84\ub958']
 ];
 const genreFor=q=>genres.slice(1).find(row=>[row[1],row[2],...(row[3]||[])].some(v=>key(v)===key(q)))?.[0];
@@ -40,7 +40,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
   const button=(kind,label,extra='')=>'<button type="button" data-monitor="'+kind+'" '+extra+'>'+label+'</button>';
   function result(){
     const fromQuery=genreFor(query),filter=fromQuery||genre,q=key(query);
-    const local=SHOWCASE_BANDS.filter(b=>(filter==='all'||filter===genreOf(b))&&(!q||fromQuery||[key(b.en),key(b.ko),initials(b.ko)].some(v=>v.includes(q))));
+    const local=SHOWCASE_BANDS.filter(b=>(filter==='all'||filter==='linked'||filter===genreOf(b))&&(!q||fromQuery||[key(b.en),key(b.ko),initials(b.ko)].some(v=>v.includes(q))));
     const hits=new Map((browsing()&&searchState!=='error'?[]:local).map(b=>[b.id,b]));
     for(const entry of remote){
       const official=showcaseBand(entry.showcaseKey);
@@ -64,7 +64,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
       const i=selected.indexOf(id),marked=i>=0;
       return button('toggle','<span>'+esc(name)+'</span>','data-showcase-band="'+id+'" title="'+esc(name)+'" aria-pressed="'+marked+'" '+(!marked&&selected.length>=SHOWCASE_LIMIT?'disabled':''));
     }).join(''):'<p>'+t(searchState==='loading'?'Searching the artist catalog.':'No matches in this filter.',searchState==='loading'?'\uc544\ud2f0\uc2a4\ud2b8 \uba85\ub2e8\uc744 \uac80\uc0c9 \uc911\uc774\uc5d0\uc694.':'\ud574\ub2f9 \uc870\uac74\uc758 \uac80\uc0c9 \uacb0\uacfc\uac00 \uc5c6\uc5b4\uc694.')+'</p>';
-    dialog.querySelector('.monitor-directory').textContent=searchState==='error'?t('The full directory did not load. Try the search again.','\uc804\uccb4 \uba85\ub2e8\uc744 \ubd88\ub7ec\uc624\uc9c0 \ubabb\ud588\uc5b4\uc694. \ub2e4\uc2dc \uac80\uc0c9\ud574\uc8fc\uc138\uc694.'):
+    dialog.querySelector('.monitor-directory').textContent=filter==='linked'?t('Choose five acts with linked videos.','\uc601\uc0c1\uc774 \uc5f0\uacb0\ub41c \ud300 \uc911 5\ud300\uc744 \uace0\ub974\uc138\uc694.'):searchState==='error'?t('The full directory did not load. Try the search again.','\uc804\uccb4 \uba85\ub2e8\uc744 \ubd88\ub7ec\uc624\uc9c0 \ubabb\ud588\uc5b4\uc694. \ub2e4\uc2dc \uac80\uc0c9\ud574\uc8fc\uc138\uc694.'):
       searchState==='loading'?t('Searching 8,234 artist records','\uc544\ud2f0\uc2a4\ud2b8 8,234\uac1c \uac80\uc0c9 \uc911'):
       browsing()?t('Full directory: 8,234 artists','\uc804\uccb4 \uc544\ud2f0\uc2a4\ud2b8 8,234\uac1c'):
       t('8,234 artist records searchable. Up to 20 matches shown.','\uc544\ud2f0\uc2a4\ud2b8 8,234\uac1c \uac80\uc0c9 \u00b7 \uacb0\uacfc \ucd5c\ub300 20\uac1c');
@@ -79,7 +79,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     const catalogGenre=['metal','electronic'].includes(filter)?filter:null;
     const term=fromQuery?'':q;
     const browse=browsing(),after=cursors[pageIndex];
-    if(!browse&&!term&&!catalogGenre){searchState='';result();return;}
+    if(filter==='linked'||(!browse&&!term&&!catalogGenre)){searchState='';result();return;}
     const ticket=searchTicket;searchState='loading';result();
     searchTimer=setTimeout(async()=>{
       const ctrl=new AbortController();searchAbort=ctrl;
@@ -98,26 +98,24 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     const lineup=order(),verified=sanitizeShowcase(lineup),unverified=lineup.length-verified.length,current=sessionMusic||music,videos=showcaseMusicFor(verified,current),url=showcaseYoutubeUrl(verified,videos);
     dialog.querySelector('.monitor-slots').innerHTML=Array.from({length:SHOWCASE_LIMIT},(_,i)=>{const id=lineup[i];return '<li><small>0'+(i+1)+'</small><strong title="'+esc(id?label(id):'')+'">'+(id?esc(label(id)):t('Open slot','\ube48 \uc790\ub9ac'))+'</strong>'+(id?'<div class="monitor-edits">'+button('up','&#9664;','data-pos="'+i+'" aria-label="'+esc(t('Move earlier','\uc55e\uc73c\ub85c'))+'" '+(i===0?'disabled':''))+button('down','&#9654;','data-pos="'+i+'" aria-label="'+esc(t('Move later','\ub4a4\ub85c'))+'" '+(i===lineup.length-1?'disabled':''))+button('remove','&times;','data-pos="'+i+'" aria-label="'+esc(t('Remove','\uc81c\uc678')+' '+label(id))+'"')+'</div>':'')+'</li>';}).join('');
     dialog.querySelector('.monitor-count').textContent=lineup.length+' / '+SHOWCASE_LIMIT;
-    const fallback=verified.some(id=>!videos.fresh?.[id]);
-    const defaults=!canLaunch()&&!unverified&&lineup.length===SHOWCASE_LIMIT&&canUseLineupDefaults();
-    const status=unverified?t('Some selected teams do not have linked YouTube videos. A different show will not be substituted.','\uc120\ud0dd\ud55c \ud300 \uc911 YouTube \uc601\uc0c1\uc774 \uc544\uc9c1 \uc5f0\uacb0\ub418\uc9c0 \uc54a\uc740 \ud300\uc774 \uc788\uc5b4\uc694. \ub2e4\ub978 \uacf5\uc5f0\uc73c\ub85c \ub300\uccb4\ud558\uc9c0 \uc54a\uc544\uc694.'):
-      defaults?t('Start the selected lineup, or review Show prep first.','\uc120\ud0dd\ud55c \ub77c\uc778\uc5c5\uc73c\ub85c \ubc14\ub85c \uc2dc\uc791\ud558\uac70\ub098 \uacf5\uc5f0 \uc900\ube44\ub97c \uba3c\uc800 \ud655\uc778\ud558\uc138\uc694.'):
-      !canLaunch()?t('Finish the required booking decisions to start the show.','\uc624\ub298\uc758 \ud544\uc218 \uae30\ud68d\uc744 \ub9c8\uce58\uba74 \uacf5\uc5f0\uc744 \uc2dc\uc791\ud560 \uc218 \uc788\uc5b4\uc694.'):
-      awaiting?t('Play in YouTube, then return and tap Start show.','YouTube\uc5d0\uc11c \uc7ac\uc0dd\ud55c \ub4a4 SIMBAR\ub85c \ub3cc\uc544\uc640 \uacf5\uc5f0 \uc2dc\uc791\uc744 \ub204\ub974\uc138\uc694.'):
-      pending?t('Checking the latest verified videos.','\ucd5c\uc2e0 \uc601\uc0c1\uc744 \ud655\uc778\ud558\uace0 \uc788\uc5b4\uc694.'):
-      lineup.length&&fallback?t('Some latest uploads could not be verified. Previous video links are used for those acts.','\uc77c\ubd80 \ud300\uc758 \ucd5c\uc2e0 \uc601\uc0c1\uc744 \ud655\uc778\ud558\uc9c0 \ubabb\ud574 \uae30\uc874 \uc601\uc0c1\uc73c\ub85c \uc5f0\uacb0\ud574\uc694.'):
-      lineup.length===5?t('Playlist ready in this order.','\uc120\ud0dd\ud55c \uc21c\uc11c\ub300\ub85c YouTube \uc7ac\uc0dd\ubaa9\ub85d\uc744 \uc900\ube44\ud588\uc5b4\uc694.'):
-      t('Choose up to five bands.','\ucd5c\ub300 5\ud300\uc744 \uc120\ud0dd\ud574 \uc8fc\uc138\uc694.');
+    const full=lineup.length===SHOWCASE_LIMIT,playlistReady=full&&!unverified&&!!url&&!pending;
+    const defaults=!canLaunch()&&playlistReady&&canUseLineupDefaults();
+    const status=!full?t('Choose five bands for the YouTube lineup.','YouTube \ub77c\uc778\uc5c5\uc5d0 \ub4e4\uc5b4\uac08 5\ud300\uc744 \uace0\ub974\uc138\uc694.'):
+      unverified?t('One or more bands do not have linked videos. Use the YouTube ready filter to choose five linked bands.','\uc601\uc0c1\uc774 \uc5f0\uacb0\ub418\uc9c0 \uc54a\uc740 \ud300\uc774 \uc788\uc5b4\uc694. YouTube \uc5f0\uacb0 \ud300\uc5d0\uc11c 5\ud300\uc744 \uace0\ub974\uc138\uc694.'):
+      pending?t('Checking the latest linked videos.','\uc5f0\uacb0\ub41c \uc601\uc0c1\uc744 \ud655\uc778\ud558\uace0 \uc788\uc5b4\uc694.'):
+      !playlistReady?t('Could not prepare five distinct videos. Change the lineup and try again.','\uc11c\ub85c \ub2e4\ub978 \uc601\uc0c1 5\uac1c\ub97c \uc900\ube44\ud558\uc9c0 \ubabb\ud588\uc5b4\uc694. \ub77c\uc778\uc5c5\uc744 \ubc14\uafd4\uc8fc\uc138\uc694.'):
+      awaiting?(canLaunch()||defaults?t('After playing on YouTube, return here and tap Start show.','YouTube\uc5d0\uc11c \uc7ac\uc0dd\ud55c \ub4a4 \ub3cc\uc544\uc640 \uacf5\uc5f0 \uc2dc\uc791\uc744 \ub204\ub974\uc138\uc694.'):t('Finish Show prep and return here to start this lineup.','\uacf5\uc5f0 \uc900\ube44\ub97c \ub9c8\uce5c \ub4a4 \ub77c\uc778\uc5c5\uc73c\ub85c \ub3cc\uc544\uc640 \uc2dc\uc791\ud558\uc138\uc694.')):
+      t('Open the YouTube playlist in the selected order first.','\uc120\ud0dd\ud55c \uc21c\uc11c\ub300\ub85c YouTube \uc7ac\uc0dd\ubaa9\ub85d\uc744 \uba3c\uc800 \uc5f4\uc5b4\uc8fc\uc138\uc694.');
     dialog.querySelector('[data-showcase-status]').textContent=status;
     const link=dialog.querySelector('[data-showcase-youtube]');
-    link.hidden=!url||pending||!!unverified;
-    if(url)link.href=url;else link.removeAttribute('href');
-    link.textContent=awaiting?t('Reopen on YouTube','YouTube \ub2e4\uc2dc \uc5f4\uae30'):t('Open YouTube playlist','YouTube \uc7ac\uc0dd\ubaa9\ub85d \uc5f4\uae30');
+    link.hidden=!playlistReady;
+    if(playlistReady)link.href=url;else link.removeAttribute('href');
+    link.textContent=awaiting?t('Reopen on YouTube','YouTube \ub2e4\uc2dc \uc5f4\uae30'):t('Open YouTube playlist','YouTube \ub9c1\ud06c \uc5f4\uae30');
     const showcaseStart=dialog.querySelector('[data-showcase-launch]'),scheduled=dialog.querySelector('[data-monitor-scheduled]');
-    showcaseStart.hidden=!lineup.length;showcaseStart.disabled=!lineup.length||!!unverified||(!canLaunch()&&!defaults);
+    showcaseStart.hidden=!lineup.length;showcaseStart.disabled=!playlistReady||!awaiting||(!canLaunch()&&!defaults);
     showcaseStart.textContent=defaults?t('Start selected lineup','\uc120\ud0dd\ud55c \ub77c\uc778\uc5c5\uc73c\ub85c \uc2dc\uc791'):t('Start show','\uacf5\uc5f0 \uc2dc\uc791');
     scheduled.hidden=!!lineup.length;scheduled.disabled=!canLaunch();
-    dialog.querySelector('[data-monitor-prep]').hidden=canLaunch();
+    dialog.querySelector('[data-monitor-prep]').hidden=canLaunch()||defaults;
     const individual=dialog.querySelector('.monitor-video-fallback');
     individual.hidden=!lineup.length||pending;
     individual.querySelector('.showcase-links').innerHTML=lineup.flatMap(id=>{const href=youtubeVideoUrl(videos.videos[id]);const name=label(id);if(href)return ['<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">'+esc(name)+'</a>'];if(!name)return [];return ['<a href="https://www.youtube.com/results?search_query='+encodeURIComponent(name)+'" target="_blank" rel="noopener noreferrer">'+esc(name)+'</a>'];}).join('');
@@ -154,12 +152,12 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     const fallback=dialog.querySelector('.monitor-video-fallback');
     fallback.hidden=panel!=='lineup'||!order().length||pending;
     if(panel==='booking'){
-      const markup=booking(),signature=markup+'|'+details.ready;
+      const markup=booking(),hasLineup=order().length>0,signature=markup+'|'+details.ready+'|'+hasLineup;
       if(bookingSignature!==signature){
         const content=dialog.querySelector('.monitor-booking');
         const focus=content.contains(document.activeElement)?document.activeElement:null;
         const oldAction=focus?.dataset.action,oldPayload=focus?.dataset.payload;
-        content.innerHTML=markup+'<footer><button type="button" data-action="launch" '+(canLaunch()?'':'disabled')+'>'+t('Start scheduled show','\uae30\ubcf8 \uacf5\uc5f0 \uc2dc\uc791')+'</button><button type="button" data-monitor="tab" data-room-tab="lineup">'+t('Back to lineup','\ub77c\uc778\uc5c5\uc73c\ub85c')+'</button></footer>';
+        content.innerHTML=markup+'<footer>'+(hasLineup?'':'<button type="button" data-action="launch" '+(canLaunch()?'':'disabled')+'>'+t('Start scheduled show','\uae30\ubcf8 \uacf5\uc5f0 \uc2dc\uc791')+'</button>')+'<button type="button" data-monitor="tab" data-room-tab="lineup">'+t('Back to lineup','\ub77c\uc778\uc5c5\uc73c\ub85c')+'</button></footer>';
         [...content.querySelectorAll('[data-action]')].find(node=>node.dataset.action===oldAction&&node.dataset.payload===oldPayload)?.focus({preventScroll:true});
         bookingSignature=signature;
       }
@@ -183,15 +181,16 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
       const link=event.target.closest('[data-showcase-youtube]');
       if(link.hidden||!link.hasAttribute('href'))return;
       awaiting=true;sessionMusic=music;
-      dialog.querySelector('[data-showcase-status]').textContent=t('Play in YouTube, then return and tap Start show.','YouTube\uc5d0\uc11c \uc7ac\uc0dd\ud55c \ub4a4 SIMBAR\ub85c \ub3cc\uc544\uc640 \uacf5\uc5f0 \uc2dc\uc791\uc744 \ub204\ub974\uc138\uc694.');
-      link.textContent=t('Reopen on YouTube','YouTube \ub2e4\uc2dc \uc5f4\uae30');
+      lower();
       return;
     }
     if(event.target.closest('[data-showcase-launch]')){
       const lineup=order(),verified=sanitizeShowcase(lineup);
       const defaults=!canLaunch()&&lineup.length===SHOWCASE_LIMIT&&canUseLineupDefaults();
-      if(!lineup.length||verified.length!==lineup.length||(!canLaunch()&&!defaults))return;
-      launch(verified,showcaseMusicFor(verified,sessionMusic||music),defaults);
+      if(!awaiting||!sessionMusic||pending||lineup.length!==SHOWCASE_LIMIT||verified.length!==SHOWCASE_LIMIT||(!canLaunch()&&!defaults))return;
+      const videos=showcaseMusicFor(verified,sessionMusic);
+      if(!showcaseYoutubeUrl(verified,videos))return;
+      launch(verified,videos,defaults);
       return;
     }
     const b=event.target.closest('[data-monitor]');

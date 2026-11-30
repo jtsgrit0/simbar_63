@@ -31,7 +31,7 @@ export function showcaseYoutubeUrl(lineup,config={}){
   const playlist=youtubePlaylistUrl(config.playlistId);
   if(playlist&&sorted.length===SHOWCASE_LIMIT&&sorted.every((id,i)=>id===SHOWCASE_BANDS[i].id))return playlist;
   const ids=sorted.map(id=>config.videos?.[id]);
-  if(!ids.length||!ids.every(youtubeVideoUrl))return null;
+  if(!ids.length||!ids.every(youtubeVideoUrl)||new Set(ids).size!==ids.length)return null;
   if(ids.length===1)return youtubeVideoUrl(ids[0]);
   return 'https://www.youtube.com/watch_videos?video_ids='+ids.join(',');
 }

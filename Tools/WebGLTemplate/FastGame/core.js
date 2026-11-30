@@ -1,5 +1,5 @@
 import {catalog} from './catalog.js';
-import {sanitizeShowcase} from './showcase.js';
+import {SHOWCASE_LIMIT,sanitizeShowcase} from './showcase.js';
 import {menuForOwner,menuEntriesForOwner,remapPetOrder} from './petsounds-menu.js';
 import {createDailyPoster,DAILY_POSTER_INDEX} from './daily-poster.js';
 import {Booking,clamp,int,count} from './booking.js';
@@ -406,6 +406,8 @@ export class SimBarGame{
       case'launch': {
         let lockedUsingDefaults=false;
         if(this.phase!=='planning'||!this._activePlan())return this._done(false);
+        const lineup=sanitizeShowcase(p.showcaseLineup);
+        if((p.showcaseLineup?.length||p.useLineupDefaults===true)&&(p.showcaseLineup?.length!==SHOWCASE_LIMIT||lineup.length!==SHOWCASE_LIMIT))return this._done(false,'unavailable');
         if(p.useLineupDefaults===true&&Booking.isPetSoundsLater(j.booking,this.owner)&&!this.metrics().canLaunch){
           const plan=clone(j.booking),options=Booking.campaignOptions(plan);
           const show=plan.showId||options.find(option=>!option.locked)?.id;
@@ -422,7 +424,7 @@ export class SimBarGame{
         if((Booking.isPetSoundsEncore(j.booking,this.owner,j.completedNights)||Booking.isPetSoundsLater(j.booking,this.owner))&&!Encore.effect(j.booking))return this._done(false,'desk_incomplete');
         if(!lockedUsingDefaults){if(Booking.isDesk(j.booking)){r=Booking.lockDesk(j.booking,j.bookingCareer);if(!r.success)return this._done(false,r.code);}else Booking.lock(j.booking);}
         if(LaterDesk.enabled(j.booking)&&this.owner===2)j.petDeskHistory=LaterDesk.consume(j.booking,j.petDeskHistory);
-        j.showcaseLineup=sanitizeShowcase(p.showcaseLineup);
+        j.showcaseLineup=lineup;
         this._newNight();break;
       }
       case'menuItem':if(!this.menuEntry(p.item))return this._done(false,'unavailable');this.selectedItem=p.item;if(this.pauseReason==='menu'){this.paused=false;this.pauseReason='';}r=this._startPour(this.selectedItem);break;
