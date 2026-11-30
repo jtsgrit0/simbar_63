@@ -404,7 +404,13 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
   };
   const modelRoster=state=>assets.bandModels?performingRoster(state,assets.bandModels):[];
   function modelPoint(entry){
-    const p=actorPoint(entry.actor,finite(entry.actor.y));if(!entry.extra)return p;
+    const p=actorPoint(entry.actor,finite(entry.actor.y));
+    if(entry.entryProgress!=null){
+      const approach=1-entry.entryProgress;
+      p.x-=30*approach;
+      p.y-=11*approach;
+    }
+    if(!entry.extra)return p;
     const member=entry.member,feet=assets.venueMeta?.bandStageFeet||{};
     const from=feet[member.from],to=feet[member.to],parent=feet[member.anchor];
     const weight=Number.isFinite(entry.actor.stageLevel)?clamp(entry.actor.stageLevel,0,1):1;
@@ -418,11 +424,11 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     const {action,column}=bandFrame(entry,state),p=modelPoint(entry),active=['playing','closing'].includes(state.phase)&&!frozenPerformer(entry.actor,state);
     const jump=entry.jumpIntensity?pixelBandJump(entry.role,action,seconds*(entry.performanceSpeed||1)+(entry.performancePhase||0),active,entry.jumpIntensity):null;
     const fw=manifest.frameWidth||64,fh=manifest.frameHeight||64,dh=entry.member.drawHeight||manifest.drawHeight||54,dw=entry.member.drawWidth||manifest.drawWidth||dh;
-    if(entry.role!=='drummer'||action!=='perform')ellipse(ctx,p.x,p.y+1,Math.round(4*(jump?.shadow||1)),1,'#16182360');
+    if(entry.role!=='drummer'||!['perform','finale'].includes(action))ellipse(ctx,p.x,p.y+1,Math.round(4*(jump?.shadow||1)),1,'#16182360');
     ctx.drawImage(sheet,column*fw,entry.row*fh,fw,fh,Math.round(p.x-(manifest.footX??32)*dw/fw),Math.round(p.y-(manifest.footY??60)*dh/fh-(jump?.lift||0)),dw,dh);
   }
   function bandFrame(entry,state){
-    if(frozenPerformer(entry.actor,state))return{action:'idle',column:assets.bandModels.actions?.find(a=>a.id==='idle')?.frames?.[0]??8};
+    if(frozenPerformer(entry.actor,state))return{action:'idle',column:entry.band.showcase&&entry.actor.stageLevel>=.9?0:assets.bandModels.actions?.find(a=>a.id==='idle')?.frames?.[0]??8};
     return performingFrame(entry,assets.bandModels,seconds);
   }
   function resize(){const b=canvas.getBoundingClientRect();cssW=Math.max(1,b.width);cssH=Math.max(1,b.height);const portrait=cssW<760&&cssH>cssW;
@@ -445,7 +451,7 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
   canvas.style.imageRendering='pixelated';
   function background(state){
     const image=assets.backdrops?.[ownerVenue(state.owner).key]||assets.seoul;
-    const cover=assets.albumCovers?.[state.playlist],x=Math.round(offsetX),y=offsetY;
+    const cover=state.showcaseBandId?null:assets.albumCovers?.[state.playlist],x=Math.round(offsetX),y=offsetY;
     if(!city||citySource!==image||cityVenue!==assets.venue||cityCover!==cover||cityX!==x||cityY!==y){
       citySource=image;cityVenue=assets.venue;cityCover=cover;cityX=x;cityY=y;
       city=surface(canvas.width,canvas.height);
@@ -712,6 +718,7 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     ctx.restore();
   }
   function albumCover(target,state){
+    if(state.showcaseBandId)return;
     const image=assets.albumCovers?.[state.playlist];if(!ready(image))return;
     const quad=assets.venueMeta?.ledQuad||PIXEL_LED_QUAD;
     const iw=image.naturalWidth||image.width,ih=image.naturalHeight||image.height,fit=pixelLedCoverFit(iw,ih,quad);if(!fit)return;

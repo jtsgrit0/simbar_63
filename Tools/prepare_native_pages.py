@@ -57,13 +57,21 @@ def essential_images(source):
             any(not isinstance(name, str) or not re.fullmatch(r"whole-patrons-[0-9]{1,3}\.(?:png|webp)", name) for name in crowd_pages)):
         raise ValueError("Invalid crowd atlas filenames.")
     crowd = tuple("audience/" + name for name in crowd_pages)
+    band_data = json.loads((source / "art/band-models.json").read_text(encoding="utf-8"))
+    band_files = []
+    for band in band_data.get("bands", []):
+        name = band.get("file")
+        if not isinstance(name, str) or not re.fullmatch(r"band-[a-z0-9-]+\.png", name):
+            raise ValueError("Invalid performing band atlas filename.")
+        band_files.append(name)
+    band_images = tuple(sorted(set(band_files).difference(ESSENTIAL_IMAGES)))
     metadata = source / "art/sprites.json"
     if not metadata.is_file():
         raise FileNotFoundError("Native runtime is incomplete: art/sprites.json")
     data = json.loads(metadata.read_text(encoding="utf-8"))
     atlases = data.get("atlases")
     if not atlases:
-        return ESSENTIAL_IMAGES + crowd + ("sprites.png",)
+        return ESSENTIAL_IMAGES + band_images + crowd + ("sprites.png",)
     if not isinstance(atlases, dict):
         raise ValueError("Sprite atlases must be an object of local PNG assets.")
     names = []
@@ -73,7 +81,7 @@ def essential_images(source):
                 or ".." in Path(name).parts or Path(name).is_absolute()):
             raise ValueError("Sprite atlas paths must stay inside the local art folder.")
         names.append(name)
-    return ESSENTIAL_IMAGES + crowd + tuple(sorted(set(names)))
+    return ESSENTIAL_IMAGES + band_images + crowd + tuple(sorted(set(names)))
 
 
 def runtime_files(source):

@@ -1,4 +1,5 @@
 import {catalog} from './catalog.js';
+import {sanitizeShowcase} from './showcase.js';
 import {menuForOwner,menuEntriesForOwner,remapPetOrder} from './petsounds-menu.js';
 import {createDailyPoster,DAILY_POSTER_INDEX} from './daily-poster.js';
 import {Booking,clamp,int,count} from './booking.js';
@@ -315,7 +316,7 @@ export class SimBarGame{
     j.bookingCareer={...Booking.newCareer(),...(j.bookingCareer||{})};if(j.booking)j.booking={...Booking.newPlan(j.day,0),...j.booking};Booking.sanitize(j.booking,j.bookingCareer);if(j.booking?.day!==j.day)j.booking=null;
     if(!j.session||j.settledSession>0&&j.session===j.settledSession){j.inProgress=false;j.settlementPending=false;j.floorClosing=false;}
     j.musicPauseSession=int(j.musicPauseSession,0,j.session);j.musicPaused=j.musicPaused===true;j.musicPauseIntent=j.musicPauseIntent===true;
-    j.campaignSecondSet=j.campaignSecondSet===true;
+    j.campaignSecondSet=j.campaignSecondSet===true;j.showcaseLineup=sanitizeShowcase(j.showcaseLineup);
     j.festival=Festival.sanitize(j.festival);
     j.inspection=Inspection.sanitize(j.inspection,{session:j.session,day:j.day,owner:this.owner,seed:this._seed});
     if(!j.inProgress||j.floorClosing&&['scheduled','warning'].includes(j.inspection.phase))j.inspection.phase='done';
@@ -409,6 +410,7 @@ export class SimBarGame{
         if((Booking.isPetSoundsEncore(j.booking,this.owner,j.completedNights)||Booking.isPetSoundsLater(j.booking,this.owner))&&!Encore.effect(j.booking))return this._done(false,'desk_incomplete');
         if(Booking.isDesk(j.booking)){r=Booking.lockDesk(j.booking,j.bookingCareer);if(!r.success)return this._done(false,r.code);}else Booking.lock(j.booking);
         if(LaterDesk.enabled(j.booking)&&this.owner===2)j.petDeskHistory=LaterDesk.consume(j.booking,j.petDeskHistory);
+        j.showcaseLineup=sanitizeShowcase(p.showcaseLineup);
         this._newNight();break;
       case'menuItem':if(!this.menuEntry(p.item))return this._done(false,'unavailable');this.selectedItem=p.item;if(this.pauseReason==='menu'){this.paused=false;this.pauseReason='';}r=this._startPour(this.selectedItem);break;
       case'prepare':r=this._startPour(this.orders[0]?.item??this.selectedItem);break;
@@ -564,7 +566,7 @@ export class SimBarGame{
     const j=this.journey;
     SpectatorFeedback.tick(j.feedback,dt,{actors:this.actors,actionId:j.festival.activeId,actionSerial:j.festival.serial,
       secondsLeft:j.secondsLeft,duration:180,showId:j.booking?.showId,capacity:Audience.capacity(this.owner),
-      serviceQueue:this.orders,paused:this.paused,musicPlaying:!j.musicPaused&&this._musicPlaybackActive!==false,soundLevel:this.state.upgrades[1],
+      serviceQueue:this.orders,paused:this.paused,musicPlaying:!j.musicPaused&&(!!j.showcaseLineup?.length||this._musicPlaybackActive!==false),soundLevel:this.state.upgrades[1],
       floorLitter:Floor.remaining(this.floor),guestAssistanceActive:this.floor.guestActive});
     this._refreshFeedback();
   }
@@ -727,7 +729,7 @@ export class SimBarGame{
     }
     if(this.playing){
       j.secondsLeft=Math.max(0,j.secondsLeft-dt);j.feverSeconds=Math.max(0,j.feverSeconds-dt);if(j.secondsLeft<=0){this._lastCall();return;}
-      if(Booking.isCampaign(j.booking)&&j.booking.showId==='double'&&!j.campaignSecondSet&&j.secondsLeft<=90){
+      if(!j.showcaseLineup?.length&&Booking.isCampaign(j.booking)&&j.booking.showId==='double'&&!j.campaignSecondSet&&j.secondsLeft<=90){
         j.campaignSecondSet=true;s.playlist=1;this._say('2부 시작! 줄라이원츠모어가 무대에 오릅니다.','Second set! JulyWantsMore takes the stage.');
       }
       if(!frozen){
