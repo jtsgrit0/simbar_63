@@ -4,7 +4,7 @@
 import {ownerVenue,PET_VIP_SEATS} from './owner-venues.js';
 import {audienceIdentity,authoredFrame,drawWholePatron} from './patron-models.js';
 import {menuForOwner} from './petsounds-menu.js';
-import {performingRoster,performingFrame,bandPerformanceProfile} from './band-models.js';
+import {performingRoster,performingFrame,bandPerformanceProfile,fictionalStageLights} from './band-models.js';
 const REF_W=960,REF_H=558,ORTHO=8.4;
 const EYE=[13,21,-25],LOOK=[0,1.45,.15];
 const unit=v=>{const n=Math.hypot(...v);return v.map(x=>x/n);};
@@ -70,6 +70,8 @@ export function pixelStageLightingEnded(state={}){
   return ['closing','results'].includes(state.phase)||!!journey?.floorClosing||!!journey?.afterShow?.started||journey?.session>0&&Number.isFinite(journey?.secondsLeft)&&journey.secondsLeft<=0;
 }
 export function pixelStageLightingProfile(state={}){
+  const fictional=fictionalStageLights(state.showcaseBandId);
+  if(fictional)return{...fictional,energy:fictional.intensity};
   const performance=bandPerformanceProfile(state);
   if(performance.legacy)return{speed:1,intensity:1,energy:1,colors:['#48d8ff','#ff50c9','#60dfff','#ffc16b']};
   const profiles=[

@@ -865,6 +865,9 @@
 .showcase-dialog p{margin:8px 0}
 .showcase-dialog fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:0;padding:0;border:0}
 .showcase-dialog label{display:grid;grid-template-columns:1.15em 1fr auto;align-items:center;gap:7px;padding:5px 8px;min-height:34px;border:1px solid #80677f;border-radius:7px;background:#322237;cursor:pointer;overflow-wrap:anywhere}
+.showcase-dialog label:has(:disabled){opacity:.58;cursor:not-allowed}
+.showcase-dialog .showcase-count{color:#e6c6e3;font-size:.9em}
+.showcase-dialog .showcase-count strong{color:#ffd891}
 .showcase-dialog label:has(:checked){background:#4a2c50;border-color:#c583ca}
 .showcase-dialog small,.showcase-dialog .showcase-note{color:#e6c6e3}
 .showcase-dialog input{width:1.05em;height:1.05em;margin:0;accent-color:#dc8de6}
