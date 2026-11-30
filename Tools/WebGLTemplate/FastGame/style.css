@@ -904,3 +904,30 @@
 
 .showcase-monitor .monitor-search input{height:auto;min-height:34px;line-height:1.25}
 @media(max-height:525px) and (min-width:561px){.monitor-office-art{width:100%;height:clamp(142px,48vh,205px);object-fit:contain;background:var(--monitor-paper)}.showcase-monitor .monitor-search input{min-height:33px}.showcase-monitor .monitor-results{max-height:92px}.showcase-monitor footer{position:sticky;bottom:0;z-index:2;background:var(--monitor-dark);box-shadow:0 -4px 7px var(--monitor-dark)}}
+.fast-game .showcase-room.showcase-monitor{position:absolute;inset:0;z-index:65;width:100%;max-width:none;height:100%;max-height:none;margin:0;padding:clamp(7px,1.25vw,18px);border:0;border-radius:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:var(--monitor-stroke) var(--monitor-dark)}
+.showcase-room>header,.showcase-room>.monitor-room-tabs,.showcase-room>.monitor-pane,.showcase-room>[data-monitor-footer],.showcase-room>.monitor-disclaimer,.showcase-room>.monitor-video-fallback{width:min(100%,1120px);margin-inline:auto}
+.showcase-room>header .monitor-day{color:var(--monitor-accent);font-size:.82em}
+.showcase-room>header .monitor-header-actions{flex-wrap:wrap;justify-content:flex-end}
+.showcase-room .monitor-room-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:6px 0 2px}
+.showcase-room .monitor-room-tabs button[aria-pressed=true],.showcase-room .monitor-booking button[aria-pressed=true]{background:#74455c;border-color:var(--monitor-accent)}
+.showcase-room .monitor-booking{display:grid;gap:8px;padding:7px 0 10px}
+.showcase-room .monitor-booking-row{border:1px solid var(--monitor-stroke);border-radius:9px;background:var(--monitor-paper);padding:8px 11px}
+.showcase-room .monitor-booking-row h3{margin:0 0 5px;color:var(--monitor-accent);font-size:1em}
+.showcase-room .monitor-booking-row p{margin:0 0 6px;color:#f4dfed}
+.showcase-room .monitor-booking-controls{display:flex;flex-wrap:wrap;gap:6px}
+.showcase-room .monitor-booking>footer [data-action=launch]{border-color:var(--monitor-accent);font-weight:700}
+.showcase-room .monitor-manage{padding-top:8px}
+.fast-game .showcase-room .management-overlay{position:static;background:none;display:block;padding:0}
+.fast-game .showcase-room .management-overlay .operations-ref{position:relative;inset:auto;transform:none;box-sizing:border-box;width:100%;max-height:none;padding:14px 17px}
+.fast-game .showcase-room .management-overlay .operations-close{top:9px;right:13px;min-width:auto}
+.fast-game .showcase-room .management-overlay h1{padding-right:135px}
+.fast-game[data-phase=planning] .venue-ui{visibility:hidden;pointer-events:none}
+@media(max-height:500px){
+  .showcase-room>header{gap:4px}
+  .showcase-room>header h2{font-size:1.08em}
+  .showcase-room .monitor-room-tabs{padding-top:3px}
+  .showcase-room .monitor-booking-row{padding:5px 8px}
+  .showcase-room .monitor-booking{gap:5px}
+}
+
+.showcase-room .monitor-directory{color:var(--monitor-accent);font-size:.73em;margin:0;padding:0 2px}.showcase-room .monitor-results small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.82em;opacity:.78}.showcase-room .monitor-results [data-showcase-band^="artist-"]{align-items:center}
