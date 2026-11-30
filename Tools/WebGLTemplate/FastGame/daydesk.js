@@ -167,7 +167,7 @@ export function createDayDesk({g,asset,t,name}){
   function markup(){
     const m=g.metrics();
     const page=m.petSoundsEncore||m.petSoundsLater?encoreMarkup(m):m.petSoundsDoublePilot?doubleMarkup(m):m.petSoundsJulyPilot?julyMarkup():m.petSoundsPilot?petSoundsMarkup():plan()?.deskVersion===2?campaignMarkup():legacyMarkup();
-    const trigger=action('ui:showcase',t('LINEUP','\ub77c\uc778\uc5c5'),{},false,'class="showcase-trigger"');
+    const trigger=action('ui:showcase',t('STAGE MONITOR','\ubb34\ub300 \ubaa8\ub2c8\ud130'),{},false,'class="showcase-trigger"');
     return page.replace('</div></header>',trigger+'</div></header>');
   }
   function focus(channel){

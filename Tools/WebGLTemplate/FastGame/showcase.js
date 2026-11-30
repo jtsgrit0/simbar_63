@@ -4,10 +4,10 @@ export const SHOWCASE_BANDS=Object.freeze([
   Object.freeze({id:'the-fix',en:'THE FIX',ko:'\ub354 \ud53d\uc2a4'}),
   Object.freeze({id:'the-volunteers',en:'The Volunteers',ko:'\ub354 \ubc1c\ub8ec\ud2f0\uc5b4\uc2a4'}),
   Object.freeze({id:'polyamory',en:'Polyamory',ko:'\ud3f4\ub9ac\uc544\ubaa8\ub9ac'}),
-  Object.freeze({id:'silica-gel',stageEn:'Afterglow',stageKo:'\uc794\uad11',en:'Silica Gel',ko:'\uc2e4\ub9ac\uce74\uac94'}),
-  Object.freeze({id:'se-so-neon',stageEn:'Dawn Wave',stageKo:'\uc0c8\ubcbd \ud30c\uc7a5',en:'SE SO NEON',ko:'\uc0c8\uc18c\ub144'}),
-  Object.freeze({id:'hyukoh',stageEn:'Slow Orbit',stageKo:'\ub290\ub9b0 \uada4\ub3c4',en:'HYUKOH',ko:'\ud601\uc624'}),
-  Object.freeze({id:'the-black-skirts',stageEn:'Violet Echo',stageKo:'\ubcf4\ub78f\ube5b \uc5ec\uc6b4',en:'The Black Skirts',ko:'\uac80\uc815\uce58\ub9c8'})
+  Object.freeze({id:'silica-gel',genre:'rock',stageEn:'Afterglow',stageKo:'\uc794\uad11',en:'Silica Gel',ko:'\uc2e4\ub9ac\uce74\uac94'}),
+  Object.freeze({id:'se-so-neon',genre:'rock',stageEn:'Dawn Wave',stageKo:'\uc0c8\ubcbd \ud30c\uc7a5',en:'SE SO NEON',ko:'\uc0c8\uc18c\ub144'}),
+  Object.freeze({id:'hyukoh',genre:'rock',stageEn:'Slow Orbit',stageKo:'\ub290\ub9b0 \uada4\ub3c4',en:'HYUKOH',ko:'\ud601\uc624'}),
+  Object.freeze({id:'the-black-skirts',genre:'rock',stageEn:'Violet Echo',stageKo:'\ubcf4\ub78f\ube5b \uc5ec\uc6b4',en:'The Black Skirts',ko:'\uac80\uc815\uce58\ub9c8'})
 ]);
 export const SHOWCASE_LIMIT=5;
 const byId=new Map(SHOWCASE_BANDS.map(band=>[band.id,band]));

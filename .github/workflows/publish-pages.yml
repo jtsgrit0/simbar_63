@@ -5,8 +5,11 @@ on:
     branches: [main]
     paths:
       - 'docs/**'
+      - 'Tools/update_showcase_videos.py'
       - '.github/workflows/publish-pages.yml'
   workflow_dispatch:
+  schedule:
+    - cron: "23 */4 * * *"
 
 permissions:
   contents: read
@@ -30,6 +33,10 @@ jobs:
         uses: actions/configure-pages@v5
       - name: Prepare protected Pages artifact
         run: python3 Tools/prepare_safe_pages.py --output "$RUNNER_TEMP/simbar-pages"
+      - name: Refresh official channel videos
+        env:
+          REQUIRE_FRESH: ${{ github.event_name == 'schedule' && '--require-fresh' || '' }}
+        run: python3 Tools/update_showcase_videos.py "$RUNNER_TEMP/simbar-pages/showcase-latest.json" --reuse-live $REQUIRE_FRESH
       - name: Upload published folder
         uses: actions/upload-pages-artifact@v3
         with:
