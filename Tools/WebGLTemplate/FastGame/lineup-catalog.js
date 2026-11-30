@@ -25,7 +25,7 @@ export async function fetchLineupResults(query,genre,signal){
   if(prior?.until>Date.now())return prior.data;
   const ctl=new AbortController();
   const cancel=()=>ctl.abort();
-  const timer=setTimeout(cancel,3200);
+  const timer=setTimeout(cancel,12000);
   if(signal?.aborted)cancel();
   else signal?.addEventListener('abort',cancel,{once:true});
   try{
