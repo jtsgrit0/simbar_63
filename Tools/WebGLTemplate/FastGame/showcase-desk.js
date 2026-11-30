@@ -62,8 +62,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     list.innerHTML=rows.length?rows.map(([id,b])=>{
       const official=showcaseBand(id),name=official?t(b.en,b.ko):b.name;
       const i=selected.indexOf(id),marked=i>=0;
-      const caption=official?'':b.alias&&key(b.alias)!==key(name)?b.alias:t('Video not verified','\uc601\uc0c1 \ubbf8\ud655\uc778');
-      return button('toggle','<span>'+esc(name)+(caption?'<small>'+esc(caption)+'</small>':'')+'</span><b aria-hidden="true">'+(marked?i+1:'+')+'</b>','data-showcase-band="'+id+'" title="'+esc(name)+'" aria-pressed="'+marked+'" '+(!marked&&selected.length>=SHOWCASE_LIMIT?'disabled':''));
+      return button('toggle','<span>'+esc(name)+'</span>','data-showcase-band="'+id+'" title="'+esc(name)+'" aria-pressed="'+marked+'" '+(!marked&&selected.length>=SHOWCASE_LIMIT?'disabled':''));
     }).join(''):'<p>'+t(searchState==='loading'?'Searching the artist catalog.':'No matches in this filter.',searchState==='loading'?'\uc544\ud2f0\uc2a4\ud2b8 \uba85\ub2e8\uc744 \uac80\uc0c9 \uc911\uc774\uc5d0\uc694.':'\ud574\ub2f9 \uc870\uac74\uc758 \uac80\uc0c9 \uacb0\uacfc\uac00 \uc5c6\uc5b4\uc694.')+'</p>';
     dialog.querySelector('.monitor-directory').textContent=searchState==='error'?t('The full directory did not load. Try the search again.','\uc804\uccb4 \uba85\ub2e8\uc744 \ubd88\ub7ec\uc624\uc9c0 \ubabb\ud588\uc5b4\uc694. \ub2e4\uc2dc \uac80\uc0c9\ud574\uc8fc\uc138\uc694.'):
       searchState==='loading'?t('Searching 8,234 artist records','\uc544\ud2f0\uc2a4\ud2b8 8,234\uac1c \uac80\uc0c9 \uc911'):
@@ -100,28 +99,28 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     dialog.querySelector('.monitor-slots').innerHTML=Array.from({length:SHOWCASE_LIMIT},(_,i)=>{const id=lineup[i];return '<li><small>0'+(i+1)+'</small><strong title="'+esc(id?label(id):'')+'">'+(id?esc(label(id)):t('Open slot','\ube48 \uc790\ub9ac'))+'</strong>'+(id?'<div class="monitor-edits">'+button('up','&#9664;','data-pos="'+i+'" aria-label="'+esc(t('Move earlier','\uc55e\uc73c\ub85c'))+'" '+(i===0?'disabled':''))+button('down','&#9654;','data-pos="'+i+'" aria-label="'+esc(t('Move later','\ub4a4\ub85c'))+'" '+(i===lineup.length-1?'disabled':''))+button('remove','&times;','data-pos="'+i+'" aria-label="'+esc(t('Remove','\uc81c\uc678')+' '+label(id))+'"')+'</div>':'')+'</li>';}).join('');
     dialog.querySelector('.monitor-count').textContent=lineup.length+' / '+SHOWCASE_LIMIT;
     const fallback=verified.some(id=>!videos.fresh?.[id]);
-    const defaults=!canLaunch()&&lineup.length===SHOWCASE_LIMIT&&canUseLineupDefaults();
-    const status=defaults?t('Start with default show prep, or review Show prep to make your own choices.','\uae30\ubcf8 \uc900\ube44\ub85c \ubc14\ub85c \uc2dc\uc791\ud558\uac70\ub098, \uacf5\uc5f0 \uc900\ube44\uc5d0\uc11c \uc9c1\uc811 \uc120\ud0dd\ud560 \uc218 \uc788\uc5b4\uc694.')+(!verified.length?t(' No verified video is available for this lineup; the regular in-game show will play.',' \uc120\ud0dd\ud55c \ud300\uc758 \ud655\uc778\ub41c \uc601\uc0c1\uc774 \uc5c6\uc5b4 \uac8c\uc784\uc5d0\uc11c\ub294 \uae30\ubcf8 \uacf5\uc5f0\uc744 \uc2dc\uc791\ud574\uc694.'):''):
+    const defaults=!canLaunch()&&!unverified&&lineup.length===SHOWCASE_LIMIT&&canUseLineupDefaults();
+    const status=unverified?t('Some selected teams do not have linked YouTube videos. A different show will not be substituted.','\uc120\ud0dd\ud55c \ud300 \uc911 YouTube \uc601\uc0c1\uc774 \uc544\uc9c1 \uc5f0\uacb0\ub418\uc9c0 \uc54a\uc740 \ud300\uc774 \uc788\uc5b4\uc694. \ub2e4\ub978 \uacf5\uc5f0\uc73c\ub85c \ub300\uccb4\ud558\uc9c0 \uc54a\uc544\uc694.'):
+      defaults?t('Start the selected lineup, or review Show prep first.','\uc120\ud0dd\ud55c \ub77c\uc778\uc5c5\uc73c\ub85c \ubc14\ub85c \uc2dc\uc791\ud558\uac70\ub098 \uacf5\uc5f0 \uc900\ube44\ub97c \uba3c\uc800 \ud655\uc778\ud558\uc138\uc694.'):
       !canLaunch()?t('Finish the required booking decisions to start the show.','\uc624\ub298\uc758 \ud544\uc218 \uae30\ud68d\uc744 \ub9c8\uce58\uba74 \uacf5\uc5f0\uc744 \uc2dc\uc791\ud560 \uc218 \uc788\uc5b4\uc694.'):
       awaiting?t('Play in YouTube, then return and tap Start show.','YouTube\uc5d0\uc11c \uc7ac\uc0dd\ud55c \ub4a4 SIMBAR\ub85c \ub3cc\uc544\uc640 \uacf5\uc5f0 \uc2dc\uc791\uc744 \ub204\ub974\uc138\uc694.'):
       pending?t('Checking the latest verified videos.','\ucd5c\uc2e0 \uc601\uc0c1\uc744 \ud655\uc778\ud558\uace0 \uc788\uc5b4\uc694.'):
-      unverified?t('Only verified teams are included in the YouTube playlist and modelled stage.','\uacf5\uc2dd \uc601\uc0c1\uacfc \ubb34\ub300\uac00 \ud655\uc778\ub41c \ud300\ub9cc YouTube \ubaa9\ub85d\uacfc \uac8c\uc784 \ubb34\ub300\uc5d0 \ubc18\uc601\ub3fc\uc694.'):
       lineup.length&&fallback?t('Some latest uploads could not be verified. Previous video links are used for those acts.','\uc77c\ubd80 \ud300\uc758 \ucd5c\uc2e0 \uc601\uc0c1\uc744 \ud655\uc778\ud558\uc9c0 \ubabb\ud574 \uae30\uc874 \uc601\uc0c1\uc73c\ub85c \uc5f0\uacb0\ud574\uc694.'):
       lineup.length===5?t('Playlist ready in this order.','\uc120\ud0dd\ud55c \uc21c\uc11c\ub300\ub85c YouTube \uc7ac\uc0dd\ubaa9\ub85d\uc744 \uc900\ube44\ud588\uc5b4\uc694.'):
       t('Choose up to five bands.','\ucd5c\ub300 5\ud300\uc744 \uc120\ud0dd\ud574 \uc8fc\uc138\uc694.');
     dialog.querySelector('[data-showcase-status]').textContent=status;
     const link=dialog.querySelector('[data-showcase-youtube]');
-    link.hidden=!url||pending;
+    link.hidden=!url||pending||!!unverified;
     if(url)link.href=url;else link.removeAttribute('href');
     link.textContent=awaiting?t('Reopen on YouTube','YouTube \ub2e4\uc2dc \uc5f4\uae30'):t('Open YouTube playlist','YouTube \uc7ac\uc0dd\ubaa9\ub85d \uc5f4\uae30');
     const showcaseStart=dialog.querySelector('[data-showcase-launch]'),scheduled=dialog.querySelector('[data-monitor-scheduled]');
-    showcaseStart.hidden=!lineup.length;showcaseStart.disabled=!lineup.length||(!canLaunch()&&!defaults);
-    showcaseStart.textContent=defaults?t('Start with defaults','\uae30\ubcf8 \uc124\uc815\uc73c\ub85c \uacf5\uc5f0 \uc2dc\uc791'):t('Start show','\uacf5\uc5f0 \uc2dc\uc791');
+    showcaseStart.hidden=!lineup.length;showcaseStart.disabled=!lineup.length||!!unverified||(!canLaunch()&&!defaults);
+    showcaseStart.textContent=defaults?t('Start selected lineup','\uc120\ud0dd\ud55c \ub77c\uc778\uc5c5\uc73c\ub85c \uc2dc\uc791'):t('Start show','\uacf5\uc5f0 \uc2dc\uc791');
     scheduled.hidden=!!lineup.length;scheduled.disabled=!canLaunch();
     dialog.querySelector('[data-monitor-prep]').hidden=canLaunch();
     const individual=dialog.querySelector('.monitor-video-fallback');
     individual.hidden=!lineup.length||pending;
-    individual.querySelector('.showcase-links').innerHTML=lineup.flatMap(id=>{const href=youtubeVideoUrl(videos.videos[id]);const name=label(id);if(href)return ['<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">'+esc(name)+'</a>'];if(!name)return [];return ['<a href="https://www.youtube.com/results?search_query='+encodeURIComponent(name)+'" target="_blank" rel="noopener noreferrer">'+esc(name)+' '+t('(Search)','(\uac80\uc0c9)')+'</a>'];}).join('');
+    individual.querySelector('.showcase-links').innerHTML=lineup.flatMap(id=>{const href=youtubeVideoUrl(videos.videos[id]);const name=label(id);if(href)return ['<a href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">'+esc(name)+'</a>'];if(!name)return [];return ['<a href="https://www.youtube.com/results?search_query='+encodeURIComponent(name)+'" target="_blank" rel="noopener noreferrer">'+esc(name)+'</a>'];}).join('');
   }
   function draw(){
     const [venue,en,ko,art,face,enLine,koLine]=owners[owner()]||owners[2];
@@ -189,9 +188,10 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
       return;
     }
     if(event.target.closest('[data-showcase-launch]')){
-      const lineup=order(),defaults=!canLaunch()&&lineup.length===SHOWCASE_LIMIT&&canUseLineupDefaults();
-      if(!canLaunch()&&!defaults)return;
-      if(lineup.length){const verified=sanitizeShowcase(lineup);launch(verified,showcaseMusicFor(verified,sessionMusic||music),defaults);}
+      const lineup=order(),verified=sanitizeShowcase(lineup);
+      const defaults=!canLaunch()&&lineup.length===SHOWCASE_LIMIT&&canUseLineupDefaults();
+      if(!lineup.length||verified.length!==lineup.length||(!canLaunch()&&!defaults))return;
+      launch(verified,showcaseMusicFor(verified,sessionMusic||music),defaults);
       return;
     }
     const b=event.target.closest('[data-monitor]');
