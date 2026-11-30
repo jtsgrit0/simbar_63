@@ -16,7 +16,7 @@ import {Festival} from './festival.js';
 import {createViewMode} from './view-mode.js';
 import {createBackgroundLoop} from './background-loop.js';
 import {patronPools} from './patron-models.js';
-import {createShowcaseDesk} from './showcase-desk.js';
+import {createShowcaseDesk,isAppleMobile} from './showcase-desk.js';
 import {showcaseSet,showcaseBand,showcaseYoutubeUrl,youtubeVideoUrl} from './showcase.js';
 import {SHOWCASE_MUSIC} from './showcase-music.js';
 
@@ -155,6 +155,8 @@ export async function startGame({root,assetsBase='./FastGame/art/',assets:predec
   const emptyShowcase=Object.freeze([]);
   const showcaseLineup=()=>['guide','playing','closing','results'].includes(g.phase)?g.journey.showcaseLineup||emptyShowcase:emptyShowcase;
   const currentShowcaseBand=()=>showcaseSet(showcaseLineup(),g.journey.secondsLeft);
+  const appleMobile=isAppleMobile();
+  const preserveExternalAudio=()=>appleMobile&&(showcaseDesk.active||showcaseLineup().length>0);
   const canLaunchShowcase=()=>!orientationBlocked&&g.phase==='planning'&&g.metrics().canLaunch===true;
   const showcaseDesk=createShowcaseDesk({host,t,canLaunch:canLaunchShowcase,launch:lineup=>{
     const result=run('launch',{showcaseLineup:lineup});
@@ -330,7 +332,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',assets:predec
     return `<div class="screen-shade"><section class="modal-ref mobile-results" data-settlement-view="${s.view}" role="dialog" aria-modal="true" aria-labelledby="mobile-settlement-title">${header}${content}${footer}</section></div>`;
   }
   function wakeSettlementSound(){
-    if(settlementReduce.matches||g.journey.musicPauseIntent||orientationBlocked)return;
+    if(settlementReduce.matches||g.journey.musicPauseIntent||orientationBlocked||preserveExternalAudio())return;
     const Context=window.AudioContext||window.webkitAudioContext;
     if(!Context)return;
     try{
@@ -340,7 +342,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',assets:predec
   }
   function playSettlementStamp(index){
     const ctx=settlementAudio;
-    if(!ctx||ctx.state!=='running'||g.journey.musicPauseIntent||settlementReduce.matches)return;
+    if(!ctx||ctx.state!=='running'||g.journey.musicPauseIntent||settlementReduce.matches||preserveExternalAudio())return;
     const time=ctx.currentTime;
     for(const [type,frequency,level,duration] of [['sine',106+index*12,.14,.14],['triangle',276+index*44,.035,.09]]){
       const wave=ctx.createOscillator(),gain=ctx.createGain();
