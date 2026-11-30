@@ -69,9 +69,13 @@ Deno.serve(async (req: Request) => {
   }
   if (!input || typeof input !== "object" || Array.isArray(input)) return reply({error: "invalid_query"},400);
   const body = input as Record<string, unknown>;
-  if (Object.keys(body).some((k)=>k!=="p_query" && k!=="p_genre")) return reply({error:"invalid_query"},400);
+  if (Object.keys(body).some((k)=>k!=="p_query" && k!=="p_genre" && k!=="p_after")) return reply({error:"invalid_query"},400);
   const query = body.p_query;
   const genre = body.p_genre ?? null;
+  const after=body.p_after;
+  if (after !== undefined && (query !== "" || genre !== null || typeof after !== "number" || !Number.isSafeInteger(after) || after < 0 || after > 10000000)) {
+    return reply({error:"invalid_cursor"},400);
+  }
   if (typeof query !== "string" || Array.from(query).length > BODY_LIMIT ||
       query.includes("\u0000") || (genre !== null && genre !== "metal" && genre !== "electronic")) {
     return reply({error:"invalid_query"},400);
@@ -80,10 +84,12 @@ Deno.serve(async (req: Request) => {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !serviceKey) return reply({error:"unavailable"},503);
   try {
-    const response = await fetch(new URL("/rest/v1/rpc/search_lineup_artists",url), {
+    const rpc=after===undefined?"search_lineup_artists":"browse_lineup_artists";
+    const args=after===undefined?{p_query:query,p_genre:genre}:{p_after:after};
+    const response = await fetch(new URL("/rest/v1/rpc/"+rpc,url), {
       method:"POST",
       headers:{"Content-Type":"application/json","apikey":serviceKey,"Authorization":"Bearer "+serviceKey},
-      body:JSON.stringify({p_query:query,p_genre:genre}),
+      body:JSON.stringify(args),
       signal:AbortSignal.timeout(4200),
     });
     if (!response.ok) return reply({error:"unavailable"},503);

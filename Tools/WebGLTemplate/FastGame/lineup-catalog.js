@@ -16,11 +16,17 @@ export function cleanLineupResults(rows){
   }
   return Object.freeze(results);
 }
-export async function fetchLineupResults(query,genre,signal){
+export function fetchLineupResults(query,genre,signal){
   query=text(query,70).trim();
   genre=['metal','electronic'].includes(genre)?genre:null;
   if(!query&&!genre)return [];
-  const key=cacheKey(query,genre);
+  return lookup({p_query:query,...(genre?{p_genre:genre}:{})},cacheKey(query,genre),signal);
+}
+export function fetchLineupPage(after,signal){
+  if(!Number.isSafeInteger(after)||after<0||after>10_000_000)throw new RangeError('Invalid lineup cursor');
+  return lookup({p_query:'',p_after:after},'page:'+after,signal);
+}
+async function lookup(payload,key,signal){
   const prior=cache.get(key);
   if(prior?.until>Date.now())return prior.data;
   const ctl=new AbortController();
@@ -30,7 +36,7 @@ export async function fetchLineupResults(query,genre,signal){
   else signal?.addEventListener('abort',cancel,{once:true});
   try{
     const endpoint=new URL('/functions/v1/simbar-lineup-search',playStatsConfig.url);
-    const result=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',apikey:playStatsConfig.publishableKey},body:JSON.stringify({p_query:query,...(genre?{p_genre:genre}:{})}),credentials:'omit',signal:ctl.signal});
+    const result=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',apikey:playStatsConfig.publishableKey},body:JSON.stringify(payload),credentials:'omit',signal:ctl.signal});
     if(!result.ok)throw new Error('Lineup search unavailable');
     const data=cleanLineupResults(await result.json());
     cache.delete(key);

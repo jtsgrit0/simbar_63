@@ -1,6 +1,6 @@
 import {SHOWCASE_BANDS,SHOWCASE_LIMIT,sanitizeShowcase,showcaseBand,youtubeVideoUrl,showcaseYoutubeUrl} from './showcase.js';
 import {SHOWCASE_MUSIC,loadShowcaseMusic,showcaseMusicFor} from './showcase-music.js';
-import {fetchLineupResults} from './lineup-catalog.js';
+import {fetchLineupPage,fetchLineupResults} from './lineup-catalog.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initial='\u3131\u3132\u3134\u3137\u3138\u3139\u3141\u3142\u3143\u3145\u3146\u3147\u3148\u3149\u314a\u314b\u314c\u314d\u314e';
@@ -29,14 +29,19 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,launch,booking,
   let selected=[],genre='all',query='',awaiting=false,pending=false,music=SHOWCASE_MUSIC,sessionMusic=null,refreshToken=0;
   let lastReady=null,lastPanel=null;
   const picked=new Map();
-  let remote=[],searchState='',searchTicket=0,searchTimer=0,searchAbort=null;
+  const directoryCount=8234,pageSize=20;
+  const browsing=()=>!query.trim()&&genre==='all';
+  let cursors=[0],pageIndex=0,remote=[],searchState='',searchTicket=0,searchTimer=0,searchAbort=null;
+  const rank=r=>Number(r.id.slice(7));
+  const nextCursor=()=>searchState==='ready'&&remote.length===pageSize?rank(remote[remote.length-1]):0;
+  const canBrowseNext=()=>nextCursor()>cursors[pageIndex]&&nextCursor()<directoryCount;
   const order=()=>selected.slice(0,SHOWCASE_LIMIT);
   const label=id=>{const b=showcaseBand(id);return b?t(b.en,b.ko):picked.get(id)?.name||'';};
   const button=(kind,label,extra='')=>'<button type="button" data-monitor="'+kind+'" '+extra+'>'+label+'</button>';
   function result(){
     const fromQuery=genreFor(query),filter=fromQuery||genre,q=key(query);
     const local=SHOWCASE_BANDS.filter(b=>(filter==='all'||filter===genreOf(b))&&(!q||fromQuery||[key(b.en),key(b.ko),initials(b.ko)].some(v=>v.includes(q))));
-    const hits=new Map(local.map(b=>[b.id,b]));
+    const hits=new Map((browsing()&&searchState!=='error'?[]:local).map(b=>[b.id,b]));
     for(const entry of remote){
       const official=showcaseBand(entry.showcaseKey);
       if(filter!=='all'&&(official?genreOf(official):entry.genre)!==filter)continue;
@@ -44,6 +49,13 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,launch,booking,
       if(!hits.has(id))hits.set(id,official||entry);
     }
     for(const tab of dialog.querySelectorAll('[data-genre]'))tab.setAttribute('aria-pressed',tab.dataset.genre===filter);
+    const pager=dialog.querySelector('.monitor-pagination');
+    pager.hidden=!browsing()&&searchState!=='error';
+    pager.querySelector('[data-monitor=prevPage]').disabled=pageIndex===0||searchState==='loading';
+    pager.querySelector('[data-monitor=nextPage]').disabled=!canBrowseNext();
+    pager.querySelector('[data-monitor=retrySearch]').hidden=searchState!=='error';
+    for(const b of pager.querySelectorAll('[data-page-control]'))b.hidden=!browsing();
+    pager.querySelector('.monitor-page-number').textContent=(pageIndex+1)+' / '+Math.ceil(directoryCount/pageSize);
     const list=dialog.querySelector('.monitor-results'),old=document.activeElement?.dataset.showcaseBand;
     list.replaceChildren();
     const rows=[...hits].slice(0,20);
@@ -55,6 +67,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,launch,booking,
     }).join(''):'<p>'+t(searchState==='loading'?'Searching the artist catalog.':'No matches in this filter.',searchState==='loading'?'\uc544\ud2f0\uc2a4\ud2b8 \uba85\ub2e8\uc744 \uac80\uc0c9 \uc911\uc774\uc5d0\uc694.':'\ud574\ub2f9 \uc870\uac74\uc758 \uac80\uc0c9 \uacb0\uacfc\uac00 \uc5c6\uc5b4\uc694.')+'</p>';
     dialog.querySelector('.monitor-directory').textContent=searchState==='error'?t('The full directory did not load. Try the search again.','\uc804\uccb4 \uba85\ub2e8\uc744 \ubd88\ub7ec\uc624\uc9c0 \ubabb\ud588\uc5b4\uc694. \ub2e4\uc2dc \uac80\uc0c9\ud574\uc8fc\uc138\uc694.'):
       searchState==='loading'?t('Searching 8,234 artist records','\uc544\ud2f0\uc2a4\ud2b8 8,234\uac1c \uac80\uc0c9 \uc911'):
+      browsing()?t('Full directory: 8,234 artists','\uc804\uccb4 \uc544\ud2f0\uc2a4\ud2b8 8,234\uac1c'):
       t('8,234 artist records searchable. Up to 20 matches shown.','\uc544\ud2f0\uc2a4\ud2b8 8,234\uac1c \uac80\uc0c9 \u00b7 \uacb0\uacfc \ucd5c\ub300 20\uac1c');
     if(old&&/^[a-z0-9-]+$/.test(old))list.querySelector('[data-showcase-band="'+old+'"]')?.focus({preventScroll:true});
   }
@@ -66,14 +79,16 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,launch,booking,
     const q=query.trim(),fromQuery=genreFor(q),filter=fromQuery||genre;
     const catalogGenre=['metal','electronic'].includes(filter)?filter:null;
     const term=fromQuery?'':q;
-    if(!term&&!catalogGenre){searchState='';result();return;}
+    const browse=browsing(),after=cursors[pageIndex];
+    if(!browse&&!term&&!catalogGenre){searchState='';result();return;}
     const ticket=searchTicket;searchState='loading';result();
     searchTimer=setTimeout(async()=>{
       const ctrl=new AbortController();searchAbort=ctrl;
       try{
-        const data=await fetchLineupResults(term,catalogGenre,ctrl.signal);
+        const data=await (browse?fetchLineupPage(after,ctrl.signal):fetchLineupResults(term,catalogGenre,ctrl.signal));
         if(ticket!==searchTicket||dialog.hidden)return;
         remote=data;searchState='ready';result();
+        dialog.querySelector('.monitor-results').scrollTop=0;
       }catch{
         if(ticket!==searchTicket||dialog.hidden)return;
         searchState='error';result();
@@ -114,7 +129,8 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,launch,booking,
       '<div class="monitor-scene monitor-pane" data-monitor-pane="lineup"><section class="monitor-illustration"><img class="monitor-office-art" src="'+esc(asset('office/desk-'+art+'.png'))+'" alt="'+esc(t(en,ko)+' '+t('booking office','\uae30\ud68d\uc2e4'))+'"><div class="monitor-speech"><img src="'+esc(asset(face))+'" alt=""><div><strong>'+esc(t(en,ko))+'</strong><p>'+esc(t(enLine,koLine))+'</p></div></div></section>'+
       '<section class="monitor-terminal"><div class="monitor-bezel">MONITOR 01 / LIVE CUE</div><div class="monitor-search"><input data-monitor-query type="search" maxlength="70" placeholder="'+t('Name, initials or genre','\ud55c\uae00\u00b7\uc601\ubb38\u00b7\uc22b\uc790 / \ud300\uba85\u00b7\ucd08\uc131\u00b7\uc7a5\ub974')+'" aria-label="'+t('Search band name, initials or genre','\ud300\uba85\u00b7\ucd08\uc131\u00b7\uc7a5\ub974 \uac80\uc0c9')+'">'+button('clear',t('Clear','\uc9c0\uc6b0\uae30'))+'</div>'+
       '<div class="monitor-genres" role="group" aria-label="'+t('Genres','\uc7a5\ub974')+'">'+genres.map(([id,en,ko])=>button('genre',t(en,ko),'data-genre="'+id+'"')).join('')+'</div>'+
-      '<p class="monitor-directory" role="status"></p><div class="monitor-results" aria-label="'+t('Available bands','\uc120\ud0dd \uac00\ub2a5\ud55c \ubc34\ub4dc')+'"></div><div class="monitor-cue"><h3>'+t('Set order','\uacf5\uc5f0 \uc21c\uc11c')+'</h3><ol class="monitor-slots"></ol></div></section></div>'+
+      '<p class="monitor-directory" role="status"></p><div class="monitor-results" aria-label="'+t('Available bands','\uc120\ud0dd \uac00\ub2a5\ud55c \ubc34\ub4dc')+'"></div>'+
+      '<nav class="monitor-pagination" aria-label="'+t('Artist directory pages','\uc544\ud2f0\uc2a4\ud2b8 \ubaa9\ub85d \ud398\uc774\uc9c0')+'">'+button('prevPage',t('Previous','\uc774\uc804'),'data-page-control')+'<span class="monitor-page-number" data-page-control aria-live="polite"></span>'+button('nextPage',t('Next','\ub2e4\uc74c'),'data-page-control')+button('retrySearch',t('Retry','\ub2e4\uc2dc \ubd88\ub7ec\uc624\uae30'),'hidden')+'</nav><div class="monitor-cue"><h3>'+t('Set order','\uacf5\uc5f0 \uc21c\uc11c')+'</h3><ol class="monitor-slots"></ol></div></section></div>'+
       '<div class="monitor-pane monitor-booking" data-monitor-pane="booking" hidden></div><div class="monitor-pane monitor-manage" data-monitor-pane="manage" hidden></div>'+
       '<footer data-monitor-footer><p class="showcase-note" data-showcase-status role="status"></p><a data-showcase-youtube target="_blank" rel="noopener noreferrer" hidden></a><button type="button" data-monitor="tab" data-room-tab="booking" data-monitor-prep>'+t('Show prep','\uacf5\uc5f0 \uc900\ube44')+'</button><button type="button" data-monitor-scheduled data-action="launch">'+t('Start scheduled show','\uae30\ubcf8 \uacf5\uc5f0 \uc2dc\uc791')+'</button><button type="button" data-showcase-launch>'+t('Start show','\uacf5\uc5f0 \uc2dc\uc791')+'</button></footer>'+
       '<details class="monitor-video-fallback" hidden><summary>'+t('Individual video links','\uac1c\ubcc4 \uc601\uc0c1 \ub9c1\ud06c')+'</summary><div class="showcase-links"></div></details><p class="monitor-disclaimer">'+(mobile?t('Tap Play in YouTube if needed. A floating player depends on your device and YouTube settings.','\ud544\uc694\ud558\uba74 YouTube\uc5d0\uc11c \uc7ac\uc0dd\uc744 \ub204\ub974\uc138\uc694. \uc791\uc740 \ucc3d\uc740 \uae30\uae30\uc640 YouTube \uc124\uc815\uc5d0 \ub530\ub77c\uc694.')+' ':'')+t('Stage animations are fictional and do not sync to YouTube.','\uac00\uc0c1 \ubb34\ub300 \uc560\ub2c8\uba54\uc774\uc158\uc740 YouTube\uc640 \uc790\ub3d9 \ub3d9\uae30\ud654\ub418\uc9c0 \uc54a\uc544\uc694.')+'</p>';
@@ -159,7 +175,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,launch,booking,
     lastReady=details.ready;lastPanel=panel;
   }
   function changed(){awaiting=false;sessionMusic=null;result();lower();}
-  dialog.addEventListener('input',event=>{if(event.target.matches('[data-monitor-query]')){query=event.target.value;queueSearch();}});
+  dialog.addEventListener('input',event=>{if(event.target.matches('[data-monitor-query]')){const was=browsing();query=event.target.value;if(!was&&browsing()){cursors=[0];pageIndex=0;}queueSearch();}});
   dialog.addEventListener('click',event=>{
     if(event.target.closest('[data-showcase-youtube]')){
       const link=event.target.closest('[data-showcase-youtube]');
@@ -187,7 +203,14 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,launch,booking,
       const j=selected.indexOf(id);
       if(j>=0){selected.splice(j,1);picked.delete(id);}else if(selected.length<SHOWCASE_LIMIT){const entry=remote.find(r=>r.id===id);if(entry)picked.set(id,entry);if(entry||showcaseBand(id))selected.push(id);}
       changed();selector='[data-showcase-band="'+id+'"]';
+    }else if(act==='prevPage'||act==='nextPage'||act==='retrySearch'){
+      if(act==='prevPage'&&pageIndex>0)pageIndex--;
+      if(act==='nextPage'&&canBrowseNext()){
+        cursors[pageIndex+1]=nextCursor();pageIndex++;
+      }
+      queueSearch();return;
     }else if(act==='genre'||act==='clear'){
+      if(!browsing()){cursors=[0];pageIndex=0;}
       if(act==='clear'||genreFor(query))query='';
       if(act==='genre')genre=b.dataset.genre;
       const input=dialog.querySelector('[data-monitor-query]');input.value=query;queueSearch();
@@ -204,7 +227,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,launch,booking,
   return {
     open(){
       if(!dialog.hidden){update();return;}
-      pending=true;dialog.hidden=false;draw();
+      pending=true;dialog.hidden=false;draw();queueSearch();
       const token=++refreshToken;
       loadShowcaseMusic().then(data=>{
         if(token!==refreshToken)return;
@@ -214,7 +237,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,launch,booking,
     close(){dialog.hidden=true;stopSearch();},
     update,
     setInert(value){dialog.inert=value;},
-    reset(){refreshToken++;stopSearch();picked.clear();remote=[];searchState='';selected=[];query='';genre='all';tab='lineup';awaiting=false;pending=false;sessionMusic=null;lastReady=null;},
+    reset(){refreshToken++;stopSearch();picked.clear();remote=[];searchState='';cursors=[0];pageIndex=0;selected=[];query='';genre='all';tab='lineup';awaiting=false;pending=false;sessionMusic=null;lastReady=null;},
     get active(){return !dialog.hidden;},
     get externalAudio(){return awaiting;}
   };

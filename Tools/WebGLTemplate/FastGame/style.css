@@ -931,3 +931,6 @@
 }
 
 .showcase-room .monitor-directory{color:var(--monitor-accent);font-size:.73em;margin:0;padding:0 2px}.showcase-room .monitor-results small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.82em;opacity:.78}.showcase-room .monitor-results [data-showcase-band^="artist-"]{align-items:center}
+.showcase-room .monitor-pagination{display:flex;gap:6px;align-items:center;justify-content:center;color:var(--monitor-accent);font:700 .75em Consolas,monospace}
+.showcase-room .monitor-pagination button{min-height:29px;padding:3px 8px;font-size:.9em}
+@media(max-height:525px){.showcase-room .monitor-pagination button{min-height:32px}}
