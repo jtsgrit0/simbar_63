@@ -410,6 +410,25 @@ export class SimBarGame{
         const lineup=sanitizeShowcase(p.showcaseLineup);
         const selection=normalizeShowcaseSelection(lineup,p.showcaseSelection);
         if((p.showcaseLineup?.length||p.useLineupDefaults===true)&&(!selection||p.showcaseLineup?.length!==lineup.length))return this._done(false,'unavailable');
+        const introLineup=!!selection&&this.owner===2&&j.day<=3;
+        if(introLineup&&!this.metrics().canLaunch){
+          const plan=clone(j.booking);
+          if(Booking.isCampaign(plan)){
+            const options=Booking.campaignOptions(plan);
+            const available=id=>options.some(option=>option.id===id&&!option.locked);
+            const preferred=['freewill','july','double'][j.day-1];
+            const show=[plan.showId,preferred,'freewill'].find(available);
+            if(!show||!Booking.selectShow(plan,show).success)return this._done(false,'desk_incomplete');
+          }else if(Booking.isDesk(plan)){
+            if(!Booking.deskSelect(plan,true).success)return this._done(false,'desk_incomplete');
+          }
+          if(Booking.isDesk(plan)){
+            for(const task of [0,1])if(!(plan.deskDoneMask&(1<<task))&&!Booking.deskWork(plan,task).success)return this._done(false,'desk_incomplete');
+            const locked=Booking.lockDesk(plan,j.bookingCareer);
+            if(!locked.success)return this._done(false,locked.code);
+          }else Booking.lock(plan);
+          j.booking=plan;lockedUsingDefaults=true;
+        }
         if(p.useLineupDefaults===true&&Booking.isPetSoundsLater(j.booking,this.owner)&&!this.metrics().canLaunch){
           const plan=clone(j.booking),options=Booking.campaignOptions(plan);
           const show=plan.showId||options.find(option=>!option.locked)?.id;
@@ -421,8 +440,8 @@ export class SimBarGame{
           if(!locked.success)return this._done(false,locked.code);
           j.booking=plan;lockedUsingDefaults=true;
         }
-        if(Booking.isPetSoundsJulyPilot(j.booking,this.owner,j.completedNights)&&!j.booking.entranceMusicChoice)return this._done(false,'desk_incomplete');
-        if(Booking.isPetSoundsDoublePilot(j.booking,this.owner,j.completedNights)&&!j.booking.secondSetIntro)return this._done(false,'desk_incomplete');
+        if(!introLineup&&Booking.isPetSoundsJulyPilot(j.booking,this.owner,j.completedNights)&&!j.booking.entranceMusicChoice)return this._done(false,'desk_incomplete');
+        if(!introLineup&&Booking.isPetSoundsDoublePilot(j.booking,this.owner,j.completedNights)&&!j.booking.secondSetIntro)return this._done(false,'desk_incomplete');
         if((Booking.isPetSoundsEncore(j.booking,this.owner,j.completedNights)||Booking.isPetSoundsLater(j.booking,this.owner))&&!Encore.effect(j.booking))return this._done(false,'desk_incomplete');
         if(!lockedUsingDefaults){if(Booking.isDesk(j.booking)){r=Booking.lockDesk(j.booking,j.bookingCareer);if(!r.success)return this._done(false,r.code);}else Booking.lock(j.booking);}
         if(LaterDesk.enabled(j.booking)&&this.owner===2)j.petDeskHistory=LaterDesk.consume(j.booking,j.petDeskHistory);

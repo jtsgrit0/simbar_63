@@ -12,5 +12,5 @@ export function lineupVideoLinks(lineup,names,lookupNames=names){
   }));
   const playlist=showcaseYoutubeUrl(lineup,{videos:ids});
   const individual=Object.fromEntries(lineup.map(id=>[id,youtubeVideoUrl(ids[id])||youtubeSearchUrl(names[id])]));
-  return {playlist,individual};
+  return {playlist,individual,videos:ids};
 }
