@@ -13,7 +13,7 @@ export const SHOWCASE_LIMIT=5;
 const byId=new Map(SHOWCASE_BANDS.map(band=>[band.id,band]));
 export const showcaseBand=id=>byId.get(id)||null;
 export function sanitizeShowcase(value){
-  return Array.isArray(value)?Array.from(new Set(value.filter(id=>byId.has(id)))).slice(0,SHOWCASE_LIMIT):[];
+  return Array.isArray(value)?Array.from(new Set(value.filter(id=>typeof id==='string'&&(byId.has(id)||/^artist-[1-9]\d{0,6}$/.test(id))))).slice(0,SHOWCASE_LIMIT):[];
 }
 export function showcaseSet(lineup,secondsLeft){
   if(!lineup?.length)return null;
@@ -26,12 +26,32 @@ export function youtubePlaylistUrl(id){
 export function youtubeVideoUrl(id){
   return typeof id==='string'&&/^[A-Za-z0-9_-]{11}$/.test(id)?'https://www.youtube.com/watch?v='+id:null;
 }
+export function youtubeSearchUrl(name){
+  if(typeof name!=='string'||!name.trim())return null;
+  const url=new URL('https://www.youtube.com/results');
+  url.searchParams.set('search_query',name.trim());
+  return url.href;
+}
 export function showcaseYoutubeUrl(lineup,config={}){
   const sorted=sanitizeShowcase(lineup);
-  const playlist=youtubePlaylistUrl(config.playlistId);
-  if(playlist&&sorted.length===SHOWCASE_LIMIT&&sorted.every((id,i)=>id===SHOWCASE_BANDS[i].id))return playlist;
   const ids=sorted.map(id=>config.videos?.[id]);
-  if(!ids.length||!ids.every(youtubeVideoUrl)||new Set(ids).size!==ids.length)return null;
+  if(!ids.length||lineup.length!==sorted.length||!ids.every(youtubeVideoUrl)||new Set(ids).size!==ids.length)return null;
   if(ids.length===1)return youtubeVideoUrl(ids[0]);
   return 'https://www.youtube.com/watch_videos?video_ids='+ids.join(',');
+}
+
+export function normalizeShowcaseSelection(lineup, source) {
+  const ids=sanitizeShowcase(lineup);
+  if(!Array.isArray(lineup)||ids.length!==lineup.length||!ids.length)return null;
+  const manual=source?.manual===true,videos={},names={},models={};
+  for(const id of ids){
+    const v=source?.videos?.[id], raw=source?.names?.[id];
+    if((!manual&&!youtubeVideoUrl(v))||typeof raw!=='string'||raw.length>120)return null;
+    const name=raw.replace(/[\u0000-\u001f\u007f]/g,'').trim();
+    if(!name)return null;
+    if(!manual)videos[id]=v;
+    names[id]=name;
+    if(showcaseBand(source?.models?.[id]))models[id]=source.models[id];
+  }
+  return manual?{manual:true,names,models}:showcaseYoutubeUrl(ids,{videos})?{videos,names,models}:null;
 }
