@@ -5,11 +5,9 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const action=(id,label,payload={},disabled=false,pressed=null)=>'<button type="button" data-action="'+id+'" data-payload="'+esc(JSON.stringify(payload))+'" '+(disabled?'disabled ':'')+(pressed===null?'':'aria-pressed="'+pressed+'"')+'>'+esc(label)+'</button>';
 const row=(title,controls,note='')=>'<section class="monitor-booking-row"><h3>'+esc(title)+'</h3>'+(note?'<p>'+esc(note)+'</p>':'')+'<div class="monitor-booking-controls">'+controls+'</div></section>';
 export function monitorBooking({g,t,name}){
-  const p=g.journey.booking,m=g.metrics(),won=t('KRW ','\u20a9');
+  const p=g.journey.booking,m=g.metrics();
   if(!p)return '';
-  const cost=value=>won+Math.round((+value||0)*1000).toLocaleString('ko-KR');
   const select=(id,payload,label,pressed,disabled=false)=>action(id,label,payload,disabled,pressed);
-  const campaign=m.deskVersion===2;
   const available=show=>m.campaignOptions?.some(option=>(option.show||option).id===show&&!option.locked);
   const shows=()=>row(t('Scheduled booking','\uae30\ubcf8 \uacf5\uc5f0 \ud3b8\uc131'),(m.campaignOptions||[]).map(option=>{
     const show=option.show||option,lock=option.locked?t(option.reasonEn,option.reasonKo)||t('Locked','\uc7a0\uae40'):'';
@@ -37,17 +35,6 @@ export function monitorBooking({g,t,name}){
     const scene=Encore.scene(p),effect=Encore.effect(p),menu=Number.isInteger(effect?.item)?name(g.menuEntry(effect.item)):'';
     body=shows();
     if(scene)body+=row(t(...scene.title),scene.options.map((option,choice)=>select('deskEncoreChoice',{choice},t(...option.label),p.encoreChoice===choice,!available(p.showId))).join(''),menu||t(...scene.jaiden));
-  }else{
-    const selected=campaign?!!m.show:!!p.freewillSelected,planned=!!(p.deskDoneMask&1),confirmed=!!(p.deskDoneMask&2);
-    body=(campaign?shows():row(t('Band booking','\uacf5\uc5f0 \uc12d\uc678'),select('deskSelect',{selected:!selected},t('Freewill','\ud504\ub9ac\uc70c'),selected)));
-    if(campaign){
-      body+=row(t('Ticket price','\ud2f0\ucf13 \uac00\uaca9'),[0,1,2].map(tier=>select('ticket',{tier},cost(10+tier*5),p.ticketTier===tier,!selected)).join('')+
-        action('promote',t('Promote ','\ud64d\ubcf4 ')+cost(60),{},!selected||(p.promotions||0)>=1||g.state.money<60),
-        t('Expected audience','\uc608\uc0c1 \uad00\uac1d')+' '+(m.attendance||0)+' / '+(m.venueCapacity||'-')+' | '+t('Net tickets, max','\uc608\uc0c1 \ud2f0\ucf13 \uc21c\ub9e4\ucd9c \ucd5c\ub300')+' '+cost(m.netTicketIncome));
-    }
-    body+=row(t('Confirm booking','\uacf5\uc5f0 \ud655\uc815'),
-      action('deskWork',planned?t('Plan saved','\uae30\ud68d \uc800\uc7a5 \uc644\ub8cc'):t('Save plan','\uacf5\uc5f0 \uae30\ud68d \uc800\uc7a5'),{task:0},!selected||planned)+
-      action('deskWork',confirmed?t('Schedule confirmed','\uc77c\uc815 \ud655\uc778 \uc644\ub8cc'):t('Confirm schedule','\uacf5\uc5f0 \uc77c\uc815 \ud655\uc778'),{task:1},!selected||!planned||confirmed));
   }
   return body;
 }

@@ -22,7 +22,6 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
   const dialog=document.createElement('section');
   dialog.hidden=true;
   dialog.className='showcase-dialog showcase-monitor showcase-room';
-  dialog.setAttribute('aria-labelledby','showcase-title');
   host.append(dialog);
   const apple=isAppleMobile(),mobile=apple||navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.userAgent);
   let tab='lineup',locale='',ownerAt=-1,bookingSignature='',operationSignature='';
@@ -123,11 +122,13 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     }
   }
   function draw(){
-    const [venue,en,ko,art,face,enLine,koLine]=owners[owner()]||owners[2];
+    const [,en,ko,art,face,enLine,koLine]=owners[owner()]||owners[2];
     dialog.dataset.owner=art;
     const details=info();
-    dialog.innerHTML='<header><div><span>SIMBAR / '+venue+' &nbsp; | &nbsp; DESK MONITOR</span><h2 id="showcase-title">'+esc(t(en,ko))+' '+t('booking office','\uae30\ud68d\uc2e4')+' : '+t('Stage monitor','\ubb34\ub300 \ubaa8\ub2c8\ud130')+'</h2></div><div class="monitor-header-actions"><strong class="monitor-day" data-monitor-day></strong><strong class="monitor-count"></strong><button type="button" data-action="ui:language">'+t('Korean','ENGLISH')+'</button><button type="button" data-action="lobby">'+t('Save / Lobby','\uc800\uc7a5 / \ub85c\ube44')+'</button></div></header>'+
-      '<nav class="monitor-room-tabs" aria-label="'+t('Planning sections','\uae30\ud68d\uc2e4 \uba54\ub274')+'">'+button('tab',t('Lineup','\ub77c\uc778\uc5c5'),'data-room-tab="lineup"')+(hidePreparation()?'':button('tab',t('Show prep','\uacf5\uc5f0 \uc900\ube44'),'data-room-tab="booking"'))+'<button type="button" data-action="ui:staff">'+t('Staff','\uc9c1\uc6d0')+'</button><button type="button" data-action="ui:upgrades">'+t('Facilities','\uc2dc\uc124')+'</button></nav>'+
+    dialog.setAttribute('aria-label',t('Planning room','\uae30\ud68d\uc2e4'));
+    dialog.innerHTML='<nav class="monitor-room-tabs" aria-label="'+t('Planning sections','\uae30\ud68d\uc2e4 \uba54\ub274')+'">'+
+      '<div class="monitor-room-nav">'+button('tab',t("Today's lineup",'\uc624\ub298\uc758 \ub77c\uc778\uc5c5'),'data-room-tab="lineup"')+(hidePreparation()?'':button('tab',t('Show prep','\uacf5\uc5f0 \uc900\ube44'),'data-room-tab="booking"'))+'<button type="button" data-action="ui:staff">'+t('Staff','\uc9c1\uc6d0')+'</button><button type="button" data-action="ui:upgrades">'+t('Facilities','\uc2dc\uc124')+'</button></div>'+
+      '<div class="monitor-header-actions"><strong class="monitor-day" data-monitor-day></strong><strong class="monitor-count"></strong><button type="button" data-action="ui:language">'+t('Korean','ENGLISH')+'</button><button type="button" data-action="lobby">'+t('Save / Lobby','\uc800\uc7a5 / \ub85c\ube44')+'</button></div></nav>'+
       '<div class="monitor-scene monitor-pane" data-monitor-pane="lineup"><section class="monitor-illustration"><img class="monitor-office-art" src="'+esc(asset('office/desk-'+art+'.png'))+'" alt="'+esc(t(en,ko)+' '+t('booking office','\uae30\ud68d\uc2e4'))+'"><div class="monitor-speech"><img src="'+esc(asset(face))+'" alt=""><div><strong>'+esc(t(en,ko))+'</strong><p>'+esc(t(enLine,koLine))+'</p></div></div></section>'+
       '<section class="monitor-terminal"><div class="monitor-bezel">MONITOR 01 / LIVE CUE</div><div class="monitor-search"><input data-monitor-query type="search" maxlength="70" placeholder="'+t('Name, initials or genre','\ud55c\uae00\u00b7\uc601\ubb38\u00b7\uc22b\uc790 / \ud300\uba85\u00b7\ucd08\uc131\u00b7\uc7a5\ub974')+'" aria-label="'+t('Search band name, initials or genre','\ud300\uba85\u00b7\ucd08\uc131\u00b7\uc7a5\ub974 \uac80\uc0c9')+'">'+button('clear',t('Clear','\uc9c0\uc6b0\uae30'))+'</div>'+
       '<div class="monitor-genres" role="group" aria-label="'+t('Genres','\uc7a5\ub974')+'">'+genres.map(([id,en,ko])=>button('genre',t(en,ko),'data-genre="'+id+'"')).join('')+'</div>'+

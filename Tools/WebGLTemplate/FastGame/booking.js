@@ -243,12 +243,14 @@ export const Booking={
   },
   forecast(p){return!validPlan(p)?{attendance:0,ticketPrice:15,ticketIncome:0,energyBonus:0,fanBonus:0,orderIntervalMultiplier:1,bookedCount:0,venueCapacity:0}:p.locked&&p.hasLockedMetrics?this.repairMetrics(p.lockedMetrics,p.venue,p):this.calculate(p);},
   lock(p,c){if(isDesk(p))return this.lockDesk(p,c);if(!validPlan(p)||p.locked&&p.hasLockedMetrics)return;p.lockedMetrics=this.calculate(p);p.hasLockedMetrics=true;p.locked=true;},
-  complete(p,c,stars){
+  complete(p,c,stars,{settleTickets=true}={}){
     if(!p||!validPlan(p))return result('invalid_plan');if(p.completed)return result('already_completed');if(!c)return result('invalid_career');
     if(isDesk(p)&&!p.locked){const locked=this.lockDesk(p,c);if(!locked.success)return locked;}else if(!isDesk(p))this.lock(p);
     const m=this.forecast(p);stars=int(stars,0,3);c.relationships=arr(c.relationships);c.growth=arr(c.growth);
     for(let i=0;i<catalog.bands.length;i++)if(p.bookedMask&(1<<i)){c.relationships[i]=int(c.relationships[i]+4+stars,0,100);c.growth[i]=int(c.growth[i]+2+stars,0,100);}
-    p.completed=true;const grossIncome=Math.floor(m.ticketIncome*(70+stars*10)/100),fee=isCampaign(p)?m.fee:0,income=grossIncome-fee;
+    p.completed=true;
+    if(!settleTickets)return result('complete',true,{attendance:m.attendance,grossIncome:0,fee:0,income:0});
+    const grossIncome=Math.floor(m.ticketIncome*(70+stars*10)/100),fee=isCampaign(p)?m.fee:0,income=grossIncome-fee;
     return result('complete',true,{attendance:m.attendance,grossIncome,fee,income,cashDelta:income});
   },
   sanitize(p,c){

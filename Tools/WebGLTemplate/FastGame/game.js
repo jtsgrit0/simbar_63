@@ -18,6 +18,7 @@ import {createBackgroundLoop} from './background-loop.js';
 import {patronPools} from './patron-models.js';
 import {createShowcaseDesk,isAppleMobile} from './showcase-desk.js';
 import {showcaseSet,showcaseBand,showcaseYoutubeUrl,youtubeVideoUrl,youtubeSearchUrl} from './showcase.js';
+import {lineupVideoLinks} from './lineup-video-snapshot.js';
 import {SHOWCASE_MUSIC} from './showcase-music.js';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -158,14 +159,16 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   const preserveExternalAudio=()=>appleMobile&&(showcaseDesk.externalAudio||showcaseLineup().length>0);
   const canLaunchShowcase=()=>!orientationBlocked&&g.phase==='planning'&&g.metrics().canLaunch===true;
   const showArtist=id=>showcaseBand(id)||(g.journey.showcaseSelection?.names?.[id]?{id,en:g.journey.showcaseSelection.names[id],ko:g.journey.showcaseSelection.names[id]}:null);
-  const hideIntroPreparation=()=>g.owner===2&&g.journey.day<=3;
+  const hideLegacyPreparation=()=>{
+    const m=g.metrics();return !m.petSoundsEncore&&!m.petSoundsLater;
+  };
   const canUseLineupDefaults=()=>{
     if(orientationBlocked||g.phase!=='planning')return false;
     const m=g.metrics(),showId=g.journey.booking?.showId;
-    return hideIntroPreparation()||m.petSoundsLater===true&&m.campaignOptions.some(option=>!option.locked&&(!showId||option.id===showId));
+    return hideLegacyPreparation()||m.petSoundsLater===true&&m.campaignOptions.some(option=>!option.locked&&(!showId||option.id===showId));
   };
   const showcaseDesk=createShowcaseDesk({host,t,asset,owner:()=>g.owner,canLaunch:canLaunchShowcase,canUseLineupDefaults,
-    hidePreparation:hideIntroPreparation,booking:()=>monitorBooking({g,t,name}),info:()=>({day:g.journey.day,cash:money(g.state.money),ready:canLaunchShowcase(),operation:ui.menu==='operations'?operations():''}),
+    hidePreparation:hideLegacyPreparation,booking:()=>monitorBooking({g,t,name}),info:()=>({day:g.journey.day,cash:money(g.state.money),ready:canLaunchShowcase(),operation:ui.menu==='operations'?operations():''}),
     launch:(lineup,videoConfig,useLineupDefaults)=>{
     const result=run('launch',{showcaseLineup:lineup,showcaseSelection:videoConfig,useLineupDefaults});
     if(result.success){ui.menu=null;dayDeskMusic.stop();music.suspend();warmRelevantPatrons();}
@@ -215,13 +218,17 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   function liveConsole(){
     const musicTab=ui.liveTab==='music'||!g.playing,tab=(id,en,ko)=>button('ui:liveTab',g.language==='en'?t(en,ko):`<span class="live-tab-label"><img class="live-tab-icon" src="${esc(asset('ui-reference/mobile-re-v20261114-'+(id==='festival'?'crowd-action':'playlist')+'-icon.png'))}" width="18" height="18" alt="" aria-hidden="true" draggable="false"><span>${t(en,ko)}</span></span>`,{tab:id},`role="tab" aria-selected="${musicTab?id==='music':id==='festival'}" aria-controls="live-${id}" class="${(musicTab?id==='music':id==='festival')?'selected':''}"`);
     const tabs=`<div class="live-console-tabs" role="tablist" aria-label="${t('Live controls','라이브 컨트롤')}">${tab('festival','ACTIONS','\uc561\uc158')}${tab('music','PLAYLIST','재생 목록')}</div>`;
-    const showcase=showcaseLineup(),now=showArtist(currentShowcaseBand());
-    const videos=g.journey.showcaseSelection||SHOWCASE_MUSIC,manual=videos.manual===true;
-    const listening=manual?youtubeSearchUrl(now&&t(now.en,now.ko)):showcaseYoutubeUrl(showcase,videos);
-    const individual=showcase.flatMap(id=>{const band=showArtist(id);if(!band)return [];
-      const label=t(band.en,band.ko),url=manual?youtubeSearchUrl(label):youtubeVideoUrl(videos.videos?.[id]);
-      return url?[link(url,label)]:[];});
-    const body=musicTab&&now?`<div class="live-body music-body showcase-now" id="live-music" role="tabpanel"><strong>${esc(t(now.en,now.ko))}</strong><p>${t('Music plays separately on YouTube.','\uc74c\uc545\uc740 YouTube\uc5d0\uc11c \ubcc4\ub3c4\ub85c \uc7ac\uc0dd\ub3fc\uc694.')}</p>${listening?link(listening,t('Open on YouTube','YouTube\uc5d0\uc11c \uc5f4\uae30')):''}${individual.length>1?`<details><summary>${manual?t('Search by act','\ud300\ubcc4 \uac80\uc0c9'):t('Individual video links','\uac1c\ubcc4 \uc601\uc0c1 \ub9c1\ud06c')}</summary><div class="showcase-links">${individual.join('')}</div></details>`:''}</div>`:musicTab?`<div class="live-body music-body" id="live-music" role="tabpanel"><div class="music-transport"><div class="now" data-bind="nowPlaying"></div><div class="music-controls">${button('ui:musicPrevious',trackStepIcon(false),{},'aria-label="'+t('Previous track','이전 곡')+'"')}${button('ui:musicToggle',music.paused||!music.awake||music.blocked||music.failed?'▶':'Ⅱ',{},'aria-label="'+t('Play or pause music','음악 재생 또는 일시정지')+'"')}${button('ui:musicNext',trackStepIcon(true),{},'aria-label="'+t('Next track','다음 곡')+'"')}</div></div><div class="track-list" aria-label="${t('Tonight’s tracks','오늘의 음원 목록')}">${catalog.playlists.map((p,i)=>{const available=allowedTracks().includes(i),label=trackLabel(p);return button('playlist',`<span class="track-number">${String(i+1).padStart(2,'0')}</span><span class="track-title" title="${esc(label)}"><span class="track-title-runner"><span class="track-title-text">${esc(label)}</span></span></span><span class="track-state">${available?(g.state.playlist===i?'♪':''):'🔒'}</span>`,{index:i},`data-playlist="${i}" title="${esc(available?label:t('Not in tonight’s booked lineup','오늘 섭외한 출연진의 곡이 아닙니다'))}" class="${g.state.playlist===i?'current':''}" ${available?'':'disabled'}`);}).join('')}</div></div>`
+    const showcase=showcaseLineup(),nowId=currentShowcaseBand();
+    const videos=g.journey.showcaseSelection||SHOWCASE_MUSIC;
+    const playlist=videos.manual?null:showcaseYoutubeUrl(showcase,videos);
+    const fallback=lineupVideoLinks(showcase,videos.names||{});
+    const tracks=showcase.map(id=>{
+      const band=showArtist(id),label=t(band?.en||id,band?.ko||id);
+      const url=youtubeVideoUrl(videos.videos?.[id])||(videos.manual&&(youtubeVideoUrl(SHOWCASE_MUSIC.videos[id])||fallback.individual[id]))||youtubeSearchUrl(label);
+      return `<a class="showcase-track${id===nowId?' current':''}" data-playlist="showcase-${esc(id)}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(label)}"><span class="track-title"><span class="track-title-runner"><span class="track-title-text">${esc(label)}</span></span></span></a>`;
+    }).join('');
+    const youtubeNote=playlist?link(playlist,t('You can also view the playlist on YouTube.','\uc7ac\uc0dd\ubaa9\ub85d\ub3c4 YouTube\uc5d0\uc11c \ubcfc \uc218 \uc788\uc2b5\ub2c8\ub2e4.')):t('Select a band to find its video on YouTube.','\ud300 \uc774\ub984\uc744 \ub204\ub974\uba74 YouTube\uc5d0\uc11c \uc601\uc0c1\uc744 \ubcfc \uc218 \uc788\uc5b5\ub2c8\ub2e4.');
+    const body=musicTab&&showcase.length?`<div class="live-body music-body showcase-now" id="live-music" role="tabpanel"><div class="track-list showcase-track-list" aria-label="${t("Tonight's lineup",'\uc624\ub298\uc758 \ub77c\uc778\uc5c5')}">${tracks}</div><p class="showcase-youtube-note">${youtubeNote}</p></div>`:musicTab?`<div class="live-body music-body" id="live-music" role="tabpanel"><div class="music-transport"><div class="now" data-bind="nowPlaying"></div><div class="music-controls">${button('ui:musicPrevious',trackStepIcon(false),{},'aria-label="'+t('Previous track','이전 곡')+'"')}${button('ui:musicToggle',music.paused||!music.awake||music.blocked||music.failed?'▶':'Ⅱ',{},'aria-label="'+t('Play or pause music','음악 재생 또는 일시정지')+'"')}${button('ui:musicNext',trackStepIcon(true),{},'aria-label="'+t('Next track','다음 곡')+'"')}</div></div><div class="track-list" aria-label="${t('Tonight’s tracks','오늘의 음원 목록')}">${catalog.playlists.map((p,i)=>{const available=allowedTracks().includes(i),label=trackLabel(p);return button('playlist',`<span class="track-number">${String(i+1).padStart(2,'0')}</span><span class="track-title" title="${esc(label)}"><span class="track-title-runner"><span class="track-title-text">${esc(label)}</span></span></span><span class="track-state">${available?(g.state.playlist===i?'♪':''):'🔒'}</span>`,{index:i},`data-playlist="${i}" title="${esc(available?label:t('Not in tonight’s booked lineup','오늘 섭외한 출연진의 곡이 아닙니다'))}" class="${g.state.playlist===i?'current':''}" ${available?'':'disabled'}`);}).join('')}</div></div>`
       :`<div class="live-body festival-body" id="live-festival" role="tabpanel"><div class="festival-summary"><span>${t('AUDIENCE','관객')} <b data-bind="festivalAudience"></b></span><span>${t('ORDERS','주문 빈도')} <b data-bind="festivalOrders"></b></span></div><div class="festival-actions" aria-label="${t('Audience response actions','관객 호응 동작')}">${Festival.actions.map(action=>button('festival',`<span class="festival-action-name">${esc(action.icon||'♪')} ${esc(name(action))}</span><small data-festival-cooldown="${action.id}"></small>`,{id:action.id},`data-festival-action="${action.id}" title="${esc(t('Raise response, cocktail orders and attendance.','손님·공연 호응을 높여 칵테일 주문과 관객 유입을 늘립니다.'))}" aria-pressed="false"`)).join('')}</div><div class="festival-feedback" data-bind="festivalFeedback" aria-live="polite"></div><div class="festival-progress"><i data-width="festivalProgress"></i></div><div class="festival-hint" data-bind="festivalCocktails"></div></div>`;
     return `<section class="ref-panel live-console gold-border ${musicTab?'music-tab':'festival-tab'}" aria-label="${t('Live venue console','공연 라이브 컨트롤')}">${tabs}${body}</section>`;
   }
@@ -256,7 +263,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   }
   function lobby(){
     const j=g.journey,active=j.inProgress||(j.booking&&!j.booking.locked&&!j.booking.completed),descriptions=[t('Darling, come play live tonight.','자기야 오늘밤 라이브 하러와'),t('Rock&Roll for life.','평생 Rock&Roll'),t('What shall we listen to tonight?','오늘밤은 무슨 음악을 들을까?')];
-    return `<div class="title-screen pixel-art" style="background-image:url('${esc(asset(ownerVenue(g.owner).file))}'),url('${esc(asset(ownerVenue(g.owner).background))}')"><div class="owner-title">${button('ui:settings',t('SETTINGS','설정'),{},'class="settings-entry"')}<div class="title-eyebrow">${t('SEOUL AFTER DARK / LIVE HOUSE STORIES','서울의 밤 / 라이브하우스 스토리')}</div><div class="simbar-logo simbar-logo-image"><img src="${esc(asset('branding/simbar-title-logo.png'))}" alt="SIMBAR: Indie Live Club Tycoon" width="570" height="218" draggable="false"></div><div class="title-subtitle">${t('CHOOSE YOUR OWNER. TAKE THE NIGHT.','사장을 선택하고, 오늘의 밤을 시작하세요.')}</div><div class="owner-grid">${catalog.owners.map((o,i)=>button('owner',`<i class="owner-line"></i><img src="${esc(asset(['owner-female.png','owner-ff.png','owner-pet.png'][i]))}" alt="${esc(name(o))}" draggable="false"><span class="badge">${g.owner===i?t('SELECTED','선택됨'):'0'+(i+1)}</span><span class="owner-name">${esc(name(o))}</span><span class="owner-description">${esc(descriptions[i])}</span>`,{index:i},`class="owner-card ${g.owner===i?'selected':''}" style="--owner-accent:${['#ff5996','#51e8f2','#ffc459'][i]}"`)).join('')}</div><div class="owner-selection">${t('YOUR OWNER / ','선택한 사장 / ')}${esc(name(catalog.owners[g.owner]))} / ${esc(name(ownerVenue(g.owner)))}</div><div class="mode-cards">${[false,true].map(challenge=>button('ui:mode',`<b>${challenge?t('CHALLENGE NIGHT','도전의 밤'):t('COZY NIGHT','여유로운 밤')}</b><small>${challenge?t('3 MIN / FASTER ORDERS, HIGHER GOALS','3분 / 빠른 주문과 더 높은 목표'):t('3 MIN / RELAXED ORDERS','3분 / 여유로운 주문과 대기 시간')}</small>`,{challenge},`class="mode-card ${ui.mode===challenge?'selected':''}" ${active?'disabled':''}`)).join('')}</div><div class="selected-mode">${ui.mode?t('CHALLENGE NIGHT SELECTED / HIGHER GOALS','도전의 밤 선택 / 더 높은 목표'):t('COZY NIGHT SELECTED / A GENTLER PACE','여유로운 밤 선택 / 여유로운 진행')}</div><div class="title-actions">${g.hasSave?button('continue',j.floorClosing?t('CONTINUE AFTER-SHOW FLOOR MISSIONS','공연 후 홀 정리 이어하기'):j.inProgress?t('CONTINUE SAVED NIGHT / ','저장한 영업 이어하기 / ')+clock(j.secondsLeft):j.booking&&!j.booking.locked&&!j.booking.completed?t('CONTINUE DAY PLANNING','낮 기획·섭외 이어하기'):t('REVIEW LAST NIGHT','지난 영업 결과 보기')):''}${!active?button('start',t('PLAN THE DAY / BOOK BANDS','낮 공연 기획·섭외 시작'),{challenge:ui.mode}):''}</div><div class="title-progress">${t('DAY','일 차')} ${j.day} / ${t('RANK','등급')} ${rank()} / ${j.xp.toLocaleString()} XP / ${t('BEST','최고 점수')} ${j.bestScore.toLocaleString()}</div></div></div>`;
+    return `<div class="title-screen pixel-art" style="background-image:url('${esc(asset(ownerVenue(g.owner).file))}'),url('${esc(asset(ownerVenue(g.owner).background))}')"><div class="owner-title">${button('ui:settings',t('SETTINGS','설정'),{},'class="settings-entry"')}<div class="title-eyebrow">${t('SEOUL AFTER DARK / LIVE HOUSE STORIES','서울의 밤 / 라이브하우스 스토리')}</div><div class="simbar-logo simbar-logo-image"><img src="${esc(asset('branding/simbar-title-logo.png'))}" alt="SIMBAR: Indie Live Club Tycoon" width="570" height="218" draggable="false"></div><div class="title-subtitle">${t('CHOOSE YOUR OWNER. TAKE THE NIGHT.','사장을 선택하고, 오늘의 밤을 시작하세요.')}</div><div class="owner-grid">${catalog.owners.map((o,i)=>button('owner',`<i class="owner-line"></i><img src="${esc(asset(['owner-female.png','owner-ff.png','owner-pet.png'][i]))}" alt="${esc(name(o))}" draggable="false"><span class="badge">${g.owner===i?t('SELECTED','선택됨'):'0'+(i+1)}</span><span class="owner-name">${esc(name(o))}</span><span class="owner-description">${esc(descriptions[i])}</span>`,{index:i},`class="owner-card ${g.owner===i?'selected':''}" style="--owner-accent:${['#ff5996','#51e8f2','#ffc459'][i]}"`)).join('')}</div><div class="owner-selection">${t('YOUR OWNER / ','선택한 사장 / ')}${esc(name(catalog.owners[g.owner]))} / ${esc(name(ownerVenue(g.owner)))}</div><div class="mode-cards">${[false,true].map(challenge=>button('ui:mode',`<b>${challenge?t('CHALLENGE NIGHT','도전의 밤'):t('COZY NIGHT','여유로운 밤')}</b><small>${challenge?t('3 MIN / FASTER ORDERS, HIGHER GOALS','3분 / 빠른 주문과 더 높은 목표'):t('3 MIN / RELAXED ORDERS','3분 / 여유로운 주문과 대기 시간')}</small>`,{challenge},`class="mode-card ${ui.mode===challenge?'selected':''}" ${active?'disabled':''}`)).join('')}</div><div class="selected-mode">${ui.mode?t('CHALLENGE NIGHT SELECTED / HIGHER GOALS','도전의 밤 선택 / 더 높은 목표'):t('COZY NIGHT SELECTED / A GENTLER PACE','여유로운 밤 선택 / 여유로운 진행')}</div><div class="title-actions">${g.hasSave?button('continue',j.floorClosing?t('CONTINUE AFTER-SHOW FLOOR MISSIONS','공연 후 홀 정리 이어하기'):j.inProgress?t('CONTINUE SAVED NIGHT / ','저장한 영업 이어하기 / ')+clock(j.secondsLeft):j.booking&&!j.booking.locked&&!j.booking.completed?t('CONTINUE DAY PLANNING','낮 기획·섭외 이어하기'):t('REVIEW LAST NIGHT','지난 영업 결과 보기')):''}${!active?button('start',t('PLAN THE DAY / BUILD A LINEUP','낮 공연 기획·섭외 시작'),{challenge:ui.mode}):''}</div><div class="title-progress">${t('DAY','일 차')} ${j.day} / ${t('RANK','등급')} ${rank()} / ${j.xp.toLocaleString()} XP / ${t('BEST','최고 점수')} ${j.bestScore.toLocaleString()}</div></div></div>`;
   }
   function guide(){const step=g.journey.guideStep,copy=(g.language==='en'?guideEn:guideKo)[step],[exampleFlow,exampleText]=copy[2].split("\n\n");return `<div class="screen-shade"><section class="modal-ref guide-ref">${button('ui:settings',t('SETTINGS','설정'),{},'class="settings-entry"')}<div class="guide-number">${t('WELCOME / ','처음 오셨나요? / ')}${step+1} / 3</div><h1>${copy[0]}</h1><div class="guide-steps">${[0,1,2].map(i=>`<i class="${i<=step?'active':''}"></i>`).join('')}</div><div class="guide-body">${copy[1]}</div><div class="guide-example"><span class="guide-example-flow">${esc(exampleFlow)}</span><span class="guide-example-gap">${"\n\n"}</span>${esc(exampleText)}</div>${button('guide',step===2?t('OPEN THE DOORS','영업 시작'):t('NEXT','다음'),{},'class="guide-next"')}<div class="guide-footer">${t('Take your time. The doors open after this guide.','천천히 살펴보세요. 안내가 끝나면 영업을 시작합니다.')}</div></section></div>`;}
   const mobileSettlement=window.matchMedia('(orientation: landscape) and (pointer: coarse) and (hover: none)');
@@ -282,7 +289,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   };
   const settlementState=()=>{
     const key=settlementKey();
-    if(settlement?.key!==key)settlement={key,restored:key!==freshSettlement||!g.journey.settledSession,view:'summary',details:false,tracks:Object.create(null)};
+    if(settlement?.key!==key)settlement={key,restored:key!==freshSettlement||!g.journey.settledSession,details:false,tracks:Object.create(null)};
     return settlement;
   };
   function settlementBand(){
@@ -305,44 +312,25 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     const starMarkup=`<div class="settlement-rating" aria-label="${esc(stars+t(' out of 3 stars',' / 3 \ubcc4\uc810'))}"><span class="settlement-star-list" aria-hidden="true">${[1,2,3].map(i=>`<span class="settlement-star ${i<=stars?'is-earned is-landed':''}" data-star="${i}"><span class="settlement-star-mark">\u2605</span>${i<=stars?'<span class="settlement-star-ring"></span><span class="settlement-star-sparks"></span>':''}</span>`).join('')}</span><b aria-hidden="true">${stars} / 3</b></div>`;
     return starMarkup;
   }
-  function settlementTicketButton(variant){
-    const label=esc(t('Ticket settlement','\ud2f0\ucf13 \uc815\uc0b0'));
-    const arrows='<span class="settlement-ticket-arrows" aria-hidden="true"><i></i><i></i></span>';
-    return button('ui:settlementTicket',label+arrows,{},'class="settlement-ticket-cta '+variant+'"');
-  }
-  function settlementTicketAmounts(){
+  const settlementProfit=()=>{
     const j=g.journey;
-    const fee=Math.max(0,j.resultArtistFee||0),net=Number(j.resultTicketIncome)||0,gross=Number(j.resultTicketGross)||(net+fee);
-    return {fee,net,gross};
-  }
-  function settlementTicketBody({band}){
-    const j=g.journey,{fee,net,gross}=settlementTicketAmounts();
-    return `<div class="settlement-ticket-grid"><div class="settlement-ticket-card"><span>${t('Gross ticket sales','\ud2f0\ucf13 \ucd1d\ub9e4\ucd9c')}</span>${settlementNumber('gross',gross,'money',100,670)}<small>${t('Attendance: ','\uc785\uc7a5 \uad00\uac1d ')}${settlementNumber('attendance',j.resultAttendance,'guests',140,570,'b')}</small></div><div class="settlement-ticket-card is-deduction"><span>${t('Artist fee','\ucd9c\uc5f0\ub8cc')}</span>${settlementNumber('artistFee',-fee,'money',310,650)}<small>${band?`<strong class="settlement-band">${esc(band)}</strong> \u00b7 `:''}${t('Artist payout','\uc9c0\uae09\uc561')}</small></div><div class="settlement-ticket-card is-net"><span>${t('Net ticket settlement','\ud2f0\ucf13 \uc21c\uc815\uc0b0')}</span>${settlementNumber('net',net,'money',670,540)}<small>${t('Gross ticket sales minus artist fee','\ud2f0\ucf13 \ucd1d\ub9e4\ucd9c\uc5d0\uc11c \ucd9c\uc5f0\ub8cc \ucc28\uac10')}</small></div></div>`;
-  }
-  function settlementTicketFooter(){
-    return `<footer class="settlement-ticket-footer"><span>${t('The show rating is the same as in Last Call.','\uacf5\uc5f0 \ubcc4\uc810\uc740 \uc601\uc5c5 \ub9c8\uac10 \uacb0\uacfc\uc640 \ub3d9\uc77c\ud569\ub2c8\ub2e4.')}</span>${button('ui:settlementSummary',t('Back to Last Call','\uc601\uc5c5 \ub9c8\uac10\uc73c\ub85c'),{},'class="settlement-primary"')}</footer>`;
-  }
+    return j.resultProfit-(showcaseLineup().length?(Number(j.resultTicketIncome)||0):0);
+  };
   function mobileResults(){
     const j=g.journey,s=settlementState(),{venue,...band}=settlementBand();
     const lineup={venue,...band},bandLine=settlementBandLine(lineup),starMarkup=settlementStars();
-    const isTicket=s.view==='ticket',title=isTicket?t('Ticket settlement','\ud2f0\ucf13 \uc815\uc0b0'):`${j.day}${t(' Day \u00b7 Last Call','\uc77c \ucc28 \u00b7 \uc601\uc5c5 \ub9c8\uac10')}`;
-    const header=`<header class="settlement-head"><div><h1 id="mobile-settlement-title" tabindex="-1">${esc(title)}</h1><div class="settlement-subtitle">${bandLine}</div></div><div class="settlement-head-right">${starMarkup}${isTicket?'':button('ui:settings',t('Settings','\uc124\uc815'),{},'class="settlement-settings"')}</div></header>`;
-    let content,footer;
-    if(isTicket){
-      content=settlementTicketBody(band);
-      footer=settlementTicketFooter();
-    }else{
+    const title=j.day+t(' Day \u00b7 Last Call','\uc77c \ucc28 \u00b7 \uc601\uc5c5 \ub9c8\uac10');
+    const header=`<header class="settlement-head"><div><h1 id="mobile-settlement-title" tabindex="-1">${esc(title)}</h1><div class="settlement-subtitle">${bandLine}</div></div><div class="settlement-head-right">${starMarkup}${button('ui:settings',t('Settings','\uc124\uc815'),{},'class="settlement-settings"')}</div></header>`;
       const goals=g.goals(),targets=g.goalTargets(),labels=[t('Serve orders','\uc8fc\ubb38 \uc81c\uacf5'),t('Perfect pours','\uc9c1\uc811 \ud37c\ud399\ud2b8'),t('Best combo','\ucd5c\uace0 \ucf64\ubcf4')],stage=Campaign.stage(completedNights());
       const goalRows=goals.map((v,i)=>`<div class="settlement-goal"><i class="${v>=targets[i]?'is-done':''}" aria-label="${v>=targets[i]?t('Done','\uc644\ub8cc'):t('Missed','\ubbf8\ub2ec\uc131')}">${v>=targets[i]?'\u2713':'\u2013'}</i><span>${labels[i]}</span><span class="settlement-goal-value">${settlementNumber('goal'+i,v,'',100+i*45,480,'b')} / ${targets[i]}</span></div>`).join('');
       const stat=(label,key,value,kind,delay,duration)=>`<div><span>${label}</span>${settlementNumber(key,value,kind,delay,duration)}</div>`;
-      const summary=`<div class="settlement-summary-grid"><div class="settlement-goals"><h2>${t("Today's goals",'\uc624\ub298\uc758 \ud018\uc2a4\ud2b8')}</h2>${goalRows}</div><div class="settlement-summary-stats">${stat(t('Night profit','\uc624\ub298\uc758 \uc218\uc775'),'profit',j.resultProfit,'signed',120,760)}${stat(t('Orders served','\uc644\ub8cc \uc8fc\ubb38 \uc218'),'orders',j.resultServed,'',130,510)}${stat(t('XP earned','\ud68d\ub4dd \uacbd\ud5d8\uce58'),'xp',j.resultXP,'xp',200,640)}</div></div>`;
+      const summary=`<div class="settlement-summary-grid"><div class="settlement-goals"><h2>${t("Today's goals",'\uc624\ub298\uc758 \ud018\uc2a4\ud2b8')}</h2>${goalRows}</div><div class="settlement-summary-stats">${stat(t('Operating profit','\uc601\uc5c5 \uc21c\uc774\uc775'),'profit',settlementProfit(),'signed',120,760)}${stat(t('Orders served','\uc644\ub8cc \uc8fc\ubb38 \uc218'),'orders',j.resultServed,'',130,510)}${stat(t('XP earned','\ud68d\ub4dd \uacbd\ud5d8\uce58'),'xp',j.resultXP,'xp',200,640)}</div></div>`;
       const row=(label,value)=>`<div><span>${label}</span><strong>${value}</strong></div>`;
       const campaignGrowth=j.booking?.deskVersion===2&&!showcaseLineup().length?(completedNights()===1?t('Unlocked: JulyWantsMore, first hire and level-one facilities.','\ud574\uae08 \uc644\ub8cc: \uc904\ub77c\uc774\uc6d0\uce20\ubaa8\uc5b4 \u00b7 \uccab \uc9c1\uc6d0 \uace0\uc6a9 \u00b7 \uc2dc\uc124 1\ub808\ubca8.'):completedNights()===2?t('Unlocked: promoter. Sound & Lights Lv.1 unlocks the double bill.','\ud574\uae08 \uc644\ub8cc: \ud64d\ubcf4 \uc9c1\uc6d0 \u00b7 \uc74c\ud5a5\u00b7\uc870\uba85 1\ub808\ubca8 \uad6c\ub9e4 \uc2dc \ud569\ub3d9 \uacf5\uc5f0.'):growthHint(stage)):'';
       const details=`<div id="mobile-settlement-details" class="settlement-detail-body">${row(t('Score / combo / perfect pours','\uc810\uc218 / \ucd5c\uace0 \ucf64\ubcf4 / \ud37c\ud399\ud2b8'),[j.score,j.bestCombo,j.manualPerfects].map(n=>settlementText(n,'')).join(' / '))}${row(t('Bonus / floor bonus','\ubcf4\ub108\uc2a4 / \ud640 \ubbf8\uc158 \ubcf4\ub108\uc2a4'),settlementMoney(j.resultBonus,true)+' / '+settlementMoney(j.resultFloorBonus))}${row(t('Attendance','\uad00\uac1d'),settlementText(j.resultAttendance,'guests'))}${row(t('Best score','\ucd5c\uace0 \uc810\uc218'),settlementText(j.bestScore,'')+(j.resultNewRecord?t(' \u00b7 New record!',' \u00b7 \ucd5c\uace0 \uc810\uc218 \uacbd\uc2e0!'):''))}${campaignGrowth?`<p>${esc(campaignGrowth)}</p>`:''}<p>${t('Progress saved. Invest in staff and facilities at the next daytime desk.','\uc9c4\ud589 \uc0c1\ud669 \uc800\uc7a5 \uc644\ub8cc. \ub2e4\uc74c \ub0ae \uae30\ud68d\uc2e4\uc5d0\uc11c \uc9c1\uc6d0\uacfc \uc2dc\uc124\uc5d0 \ud22c\uc790\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4.')}</p></div>`;
-      content=`${s.details?details:summary}<nav class="settlement-links">${button('ui:settlementDetails',(s.details?'\u2212':'\uff0b')+' '+t('Settlement details','\uc815\uc0b0 \uc0c1\uc138'),{},'aria-expanded="'+s.details+'"')}${settlementTicketButton('settlement-ticket-link')}</nav>`;
-      footer=`<footer class="settlement-actions">${button('retry',t('Replan this day','\uc774\ub0a0 \ub2e4\uc2dc \uae30\ud68d'))}${button('lobby',t('Back to lobby','\ub85c\ube44\ub85c \ub3cc\uc544\uac00\uae30'))}${button('next',t('Plan next day','\ub2e4\uc74c \ub0a0 \ub0ae \uae30\ud68d'),{},'class="settlement-primary"')}</footer>`;
-    }
-    return `<div class="screen-shade"><section class="modal-ref mobile-results" data-settlement-view="${s.view}" role="dialog" aria-modal="true" aria-labelledby="mobile-settlement-title">${header}${content}${footer}</section></div>`;
+      const content=`${s.details?details:summary}<nav class="settlement-links">${button('ui:settlementDetails',(s.details?'\u2212':'\uff0b')+' '+t('Settlement details','\uc815\uc0b0 \uc0c1\uc138'),{},'aria-expanded="'+s.details+'"')}</nav>`;
+      const footer=`<footer class="settlement-actions">${button('retry',t('Replan this day','\uc774\ub0a0 \ub2e4\uc2dc \uae30\ud68d'))}${button('lobby',t('Back to lobby','\ub85c\ube44\ub85c \ub3cc\uc544\uac00\uae30'))}${button('next',t('Plan next day','\ub2e4\uc74c \ub0a0 \ub0ae \uae30\ud68d'),{},'class="settlement-primary"')}</footer>`;
+    return `<div class="screen-shade"><section class="modal-ref mobile-results" data-settlement-view="summary" role="dialog" aria-modal="true" aria-labelledby="mobile-settlement-title">${header}${content}${footer}</section></div>`;
   }
   function wakeSettlementSound(){
     if(settlementReduce.matches||g.journey.musicPauseIntent||orientationBlocked||preserveExternalAudio())return;
@@ -374,11 +362,11 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   let settlementNodes=null;
   function syncSettlementMotion(now=performance.now()){
     if(!settlementNodes||settlementNodes.finished)return;
-    const {modal,numbers,stars,rating}=settlementNodes, s=settlementState(),mode=modal.dataset.settlementView;
-    const clock=s.tracks[mode]??(s.tracks[mode]={start:now,stamps:0,done:s.restored});
+    const {modal,numbers,stars,rating}=settlementNodes, s=settlementState();
+    const clock=s.tracks.summary??(s.tracks.summary={start:now,stamps:0,done:s.restored});
     const visible=!document.hidden&&!orientationBlocked&&ui.menu!=='settings';
     if(settlementReduce.matches||!visible)clock.done=true;
-    const age=clock.done?Infinity:now-clock.start,timing=mode==='ticket'?1320:980;
+    const age=clock.done?Infinity:now-clock.start,timing=980;
     if(age>timing+800)clock.done=true;
     for(const node of numbers){
       const d=node.dataset, target=Number(d.countValue),p=Math.max(0,Math.min(1,(age-d.countDelay)/d.countDuration));
@@ -421,24 +409,21 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   function settlementMediaChanged(){dirty=true;}
   mobileSettlement.addEventListener('change',settlementMediaChanged);
   function results(){
-    const j=g.journey,s=settlementState(),band=settlementBand(),bandline=settlementBandLine(band),stars=settlementStars();
+    const j=g.journey,bandline=settlementBandLine(settlementBand()),stars=settlementStars();
     const goalNames=[t('SERVE ORDERS','\uc8fc\ubb38 \uc81c\uacf5'),t('MANUAL PERFECTS','\uc9c1\uc811 \ub530\ub974\uae30 \ud37c\ud399\ud2b8'),t('BEST COMBO','\ucd5c\uace0 \ucf64\ubcf4')];
-    const launchLabel=s.view==='ticket'?t('Ticket settlement','\ud2f0\ucf13 \uc815\uc0b0'):`${j.day}${t(' DAY / LAST CALL','\uc77c \ucc28 / \uc601\uc5c5 \ub9c8\uac10')}`;
+    const launchLabel=`${j.day}${t(' DAY / LAST CALL','\uc77c \ucc28 / \uc601\uc5c5 \ub9c8\uac10')}`;
     const title=`<h1 id="pc-settlement-title" tabindex="-1">${esc(launchLabel)}</h1><div class="result-show-name">${bandline}</div>`;
-    const wrap=(body,cls='')=>`<div class="screen-shade"><section class="modal-ref results-ref desktop-results ${cls}" data-settlement-view="${s.view}" role="dialog" aria-modal="true" aria-labelledby="pc-settlement-title">${body}</section></div>`;
-    if(s.view==='ticket')return wrap(`<header class="settlement-head"><div>${title}</div>${stars}</header>${settlementTicketBody(band)}${settlementTicketFooter()}`,'desktop-ticket');
+    const wrap=(body,cls='')=>`<div class="screen-shade"><section class="modal-ref results-ref desktop-results ${cls}" data-settlement-view="summary" role="dialog" aria-modal="true" aria-labelledby="pc-settlement-title">${body}</section></div>`;
     const campaign=j.booking?.deskVersion===2,stage=Campaign.stage(completedNights()),targets=g.goalTargets();
     const n=(key,val,kind='',delay=100,duration=590)=>settlementNumber(key,val,kind,delay,duration,'b');
     const rank=`${n('score',j.score)}${t(' POINTS / BEST COMBO x','\uc810 / \ucd5c\uace0 \ucf64\ubcf4 x')}${n('combo',j.bestCombo)} / ${t('PERFECT POURS ','\ud37c\ud399\ud2b8 ')}${n('perfect',j.manualPerfects)}`;
     const goals=g.goals().map((v,i)=>`<div class="result-goal" style="color:${v>=targets[i]?'#8ced94':'#b3c4de'}">${v>=targets[i]?t('DONE','\uc644\ub8cc'):t('MISSED','\ubbf8\ub2ec\uc131')} &nbsp; ${goalNames[i]} <span class="desktop-goal-count">${n('goal'+i,v,'',100+i*45,480)} / ${targets[i]}</span></div>`).join('');
     const row=(label,key,val,kind,delay,duration)=>`<div><span>${label}</span>${settlementNumber(key,val,kind,delay,duration)}</div>`;
-    const stats=row(t('NIGHT PROFIT','\uc624\ub298\uc758 \uc218\uc775'),'profit',j.resultProfit,'signed',120,760)+row(t('ORDERS SERVED','\uc644\ub8cc \uc8fc\ubb38 \uc218'),'orders',j.resultServed,'',130,510)+row(t('XP EARNED','\ud68d\ub4dd \uacbd\ud5d8\uce58'),'xp',j.resultXP,'xp',200,640);
-    const {fee,net,gross}=settlementTicketAmounts();
-    const ledger=campaign?`<div class="result-ticket-ledger"><span>${t('GROSS TICKETS','\ud2f0\ucf13 \ucd1d\ub9e4\ucd9c')} ${n('gross',gross,'money')}</span><span class="is-deduction">${t('ARTIST FEE','\ucd9c\uc5f0\ub8cc')} ${n('artistFee',-fee,'money',200,610)}</span><span class="is-net">${t('NET TICKETS','\ud2f0\ucf13 \uc21c\uc815\uc0b0')} ${n('net',net,'money',300,580)}</span></div>`:`<div class="result-progress">${t('TICKETS','\ud2f0\ucf13')} ${n('net',net,'money',300,580)}</div>`;
+    const stats=row(t('OPERATING PROFIT','\uc601\uc5c5 \uc21c\uc774\uc775'),'profit',settlementProfit(),'signed',120,760)+row(t('ORDERS SERVED','\uc644\ub8cc \uc8fc\ubb38 \uc218'),'orders',j.resultServed,'',130,510)+row(t('XP EARNED','\ud68d\ub4dd \uacbd\ud5d8\uce58'),'xp',j.resultXP,'xp',200,640);
     const progress=`<div class="result-progress">${t('BONUS','\ubcf4\ub108\uc2a4')} ${n('bonus',j.resultBonus,'signed',140,640)} / ${t('GUESTS','\uad00\uac1d')} ${n('attendance',j.resultAttendance,'',200,640)} / ${t('FLOOR BONUS','\ud640 \ubbf8\uc158 \ubcf4\ub108\uc2a4')} ${n('floorBonus',j.resultFloorBonus,'money',260,640)}</div>`;
     const growth=campaign&&!showcaseLineup().length?`<div class="result-growth">${esc(completedNights()===1?t('UNLOCKED: July Wants More, your first staff hire and level-one facilities. Invest at tomorrow\u2019s desk.','\ud574\uae08 \uc644\ub8cc: \uc904\ub77c\uc774\uc6d0\uce20\ubaa8\uc5b4 \u00b7 \uccab \uc9c1\uc6d0 \uace0\uc6a9 \u00b7 \uc2dc\uc124 1\ub808\ubca8. \ub2e4\uc74c \ub0ae \uae30\ud68d\uc2e4\uc5d0\uc11c \ud22c\uc790\ud558\uc138\uc694.'):completedNights()===2?t('UNLOCKED: promoter and the double bill with Sound & Lights Lv.1.','\ud574\uae08 \uc644\ub8cc: \ud64d\ubcf4 \uc9c1\uc6d0 \u00b7 \uc74c\ud5a5\u00b7\uc870\uba85 1\ub808\ubca8 \uad6c\ub9e4 \uc2dc \ud569\ub3d9 \uacf5\uc5f0.'):growthHint(stage))}</div>`:'';
     const actions=`<div class="result-actions">${button('retry',t('PLAN THIS DAY AGAIN','\uc774\ub0a0 \ub2e4\uc2dc \uae30\ud68d'))}${button('next',t('PLAN NEXT DAY','\ub2e4\uc74c \ub0a0 \ub0ae \uae30\ud68d'))}${button('lobby',t('BACK TO LOBBY','\ub85c\ube44\ub85c \ub3cc\uc544\uac00\uae30'))}</div>`;
-    return wrap(`${button('ui:settings',t('SETTINGS','\uc124\uc815'),{},'class="settings-entry"')}${title}<div class="results-rank">${rank}</div>${stars}<div class="result-goals">${goals}</div><div class="result-stats">${stats}</div>${ledger}${settlementTicketButton('desktop-ticket-link')}${progress}<div class="result-record">${j.resultNewRecord?t('NEW HIGH SCORE!','\ucd5c\uace0 \uc810\uc218 \uacbd\uc2e0!'):t('BEST SCORE ','\ucd5c\uace0 \uc810\uc218 ')+n('best',j.bestScore)}</div>${growth}${actions}<div class="result-saved">${t('PROGRESS SAVED / STAFF AND FACILITY INVESTMENTS ARE AVAILABLE AT YOUR DAYTIME DESK','\uc9c4\ud589 \uc0c1\ud669 \uc800\uc7a5 \uc644\ub8cc / \ub2e4\uc74c \ub0ae \uae30\ud68d\uc2e4\uc5d0\uc11c \uc9c1\uc6d0\uacfc \uc2dc\uc124\uc5d0 \ud22c\uc790\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4.')}</div>`,campaign?'campaign-results':'');
+    return wrap(`${button('ui:settings',t('SETTINGS','\uc124\uc815'),{},'class="settings-entry"')}${title}<div class="results-rank">${rank}</div>${stars}<div class="result-goals">${goals}</div><div class="result-stats">${stats}</div>${progress}<div class="result-record">${j.resultNewRecord?t('NEW HIGH SCORE!','\ucd5c\uace0 \uc810\uc218 \uacbd\uc2e0!'):t('BEST SCORE ','\ucd5c\uace0 \uc810\uc218 ')+n('best',j.bestScore)}</div>${growth}${actions}<div class="result-saved">${t('PROGRESS SAVED / STAFF AND FACILITY INVESTMENTS ARE AVAILABLE AT YOUR DAYTIME DESK','\uc9c4\ud589 \uc0c1\ud669 \uc800\uc7a5 \uc644\ub8cc / \ub2e4\uc74c \ub0ae \uae30\ud68d\uc2e4\uc5d0\uc11c \uc9c1\uc6d0\uacfc \uc2dc\uc124\uc5d0 \ud22c\uc790\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4.')}</div>`,campaign?'campaign-results':'');
   }
   function pause(){return `<div class="screen-shade pause-shade"><section class="modal-ref pause-ref"><h1>${t('SERVICE PAUSED','일시정지')}</h1><p>${t('Return to the floor, or save this night for later.','영업을 계속하거나 저장 후 나중에 이어서 할 수 있습니다.')}</p>${button('resume',t('RETURN TO THE FLOOR','영업으로 돌아가기'))}${button('lobby',t('SAVE & LOBBY','저장 후 로비로'))}${button('ui:settings',t('SETTINGS','설정'))}</section></div>`;}
   function settings(){return `<div class="screen-shade settings-shade"><section class="modal-ref settings-ref"><h1>${t('SETTINGS','설정')}</h1><h2>${t('LANGUAGE','언어')}</h2><div class="language-choices">${button('language','한국어',{language:'ko'},`class="${g.language==='ko'?'selected':''}"`)}${button('language','English',{language:'en'},`class="${g.language==='en'?'selected':''}"`)}</div><div class="settings-game-actions">${button('ui:fullscreen',t('FULL SCREEN','전체 화면'))}${g.playing||g.closing?button('ui:holdPause',t('PAUSE THE GAME','게임 일시 정지')):''}</div><p>${t('Changes apply immediately and are saved for next time.','언어는 즉시 적용되며 다음 실행에도 유지됩니다.')}</p>${button('ui:close',t('RETURN','돌아가기'),{},'class="close"')}</section></div>`;}
@@ -616,10 +601,6 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
       case'musicToggle':toggleMusic();break;
       case'mode':ui.mode=p.challenge;break;
       case'settings':openMenu('settings');break;
-      case'settlementTicket':
-      case'settlementSummary':
-        if(g.phase==='results'){settlementState().view=action==='settlementTicket'?'ticket':'summary';settlementFocus=true;}
-        break;
       case'settlementDetails':
         if(g.phase==='results'&&mobileSettlement.matches){const s=settlementState();s.details=!s.details;settlementFocus=true;}
         break;

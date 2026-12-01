@@ -411,13 +411,15 @@ export class SimBarGame{
         const selection=normalizeShowcaseSelection(lineup,p.showcaseSelection);
         if((p.showcaseLineup?.length||p.useLineupDefaults===true)&&(!selection||p.showcaseLineup?.length!==lineup.length))return this._done(false,'unavailable');
         const introLineup=!!selection&&this.owner===2&&j.day<=3;
-        if(introLineup&&!this.metrics().canLaunch){
+        const useBasicDefaults=!!selection&&(introLineup||(!Booking.isPetSoundsEncore(j.booking,this.owner,j.completedNights)&&!Booking.isPetSoundsLater(j.booking,this.owner)));
+        if(selection&&!j.booking.locked)j.booking.ticketTier=1;
+        if(useBasicDefaults&&!this.metrics().canLaunch){
           const plan=clone(j.booking);
           if(Booking.isCampaign(plan)){
             const options=Booking.campaignOptions(plan);
             const available=id=>options.some(option=>option.id===id&&!option.locked);
             const preferred=['freewill','july','double'][j.day-1];
-            const show=[plan.showId,preferred,'freewill'].find(available);
+            const show=[plan.showId,preferred,'freewill',...options.map(option=>option.id)].find(available);
             if(!show||!Booking.selectShow(plan,show).success)return this._done(false,'desk_incomplete');
           }else if(Booking.isDesk(plan)){
             if(!Booking.deskSelect(plan,true).success)return this._done(false,'desk_incomplete');
@@ -848,7 +850,7 @@ export class SimBarGame{
     this._completeEvent();const targets=this.goalTargets(),values=this.goals(),goals=values.filter((v,i)=>v>=targets[i]).length,stars=goals===3?3:goals>=2?2:1;
     const bonus=(j.challenge?130:75)+goals*(j.challenge?100:65)+stars*40,xp=25+goals*25+stars*15+(j.challenge?35:0);
     j.resultStars=stars;j.resultServed=j.orders;j.resultXP=xp;j.resultBonus=bonus;j.resultNewRecord=j.score>j.bestScore;j.bestScore=Math.max(j.bestScore,j.score);j.bestStars=Math.max(j.bestStars,stars);j.xp+=xp;j.completedNights++;this.state.money+=bonus;
-    if(j.booking?.locked&&!j.booking.completed){const forecast=Booking.forecast(j.booking),receipt=Booking.complete(j.booking,j.bookingCareer,stars);if(receipt.success){this.state.money+=receipt.cashDelta;this.state.fans+=forecast.fanBonus;j.resultTicketIncome=receipt.income;j.resultTicketGross=receipt.grossIncome??receipt.income;j.resultArtistFee=receipt.fee??0;j.resultAttendance=receipt.attendance;}}
+    if(j.booking?.locked&&!j.booking.completed){const forecast=Booking.forecast(j.booking),receipt=Booking.complete(j.booking,j.bookingCareer,stars,{settleTickets:!j.showcaseLineup?.length});if(receipt.success){this.state.money+=receipt.cashDelta;this.state.fans+=forecast.fanBonus;j.resultTicketIncome=receipt.income;j.resultTicketGross=receipt.grossIncome??receipt.income;j.resultArtistFee=receipt.fee??0;j.resultAttendance=receipt.attendance;}}
     const cleanup=Floor.settle(this.floor);if(cleanup.success){this.state.money+=cleanup.cashDelta;this.state.fans+=cleanup.fanGain;j.resultFloorBonus=cleanup.cashDelta;}
     j.resultFloorTasks=(this.floor.cleanupComplete?1:0)+(this.floor.guestComplete?1:0);j.resultProfit=this.state.money-j.openingCash;j.settledSession=j.session;j.settlementPending=false;j.inProgress=false;j.floorClosing=false;j.guidePending=false;j.feverSeconds=0;j.combo=0;
     this.state.money=clamp(this.state.money,0,1e9);this.state.fans=int(this.state.fans,0,1e7);
