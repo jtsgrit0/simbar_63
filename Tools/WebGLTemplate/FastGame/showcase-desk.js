@@ -132,7 +132,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
       '<section class="monitor-terminal"><div class="monitor-bezel">MONITOR 01 / LIVE CUE</div><div class="monitor-search"><input data-monitor-query type="search" maxlength="70" placeholder="'+t('Name, initials or genre','\ud55c\uae00\u00b7\uc601\ubb38\u00b7\uc22b\uc790 / \ud300\uba85\u00b7\ucd08\uc131\u00b7\uc7a5\ub974')+'" aria-label="'+t('Search band name, initials or genre','\ud300\uba85\u00b7\ucd08\uc131\u00b7\uc7a5\ub974 \uac80\uc0c9')+'">'+button('clear',t('Clear','\uc9c0\uc6b0\uae30'))+'</div>'+
       '<div class="monitor-genres" role="group" aria-label="'+t('Genres','\uc7a5\ub974')+'">'+genres.map(([id,en,ko])=>button('genre',t(en,ko),'data-genre="'+id+'"')).join('')+'</div>'+
       '<p class="monitor-directory" role="status"></p><div class="monitor-results" aria-label="'+t('Available bands','\uc120\ud0dd \uac00\ub2a5\ud55c \ubc34\ub4dc')+'"></div>'+
-      '<nav class="monitor-pagination" aria-label="'+t('Artist directory pages','\uc544\ud2f0\uc2a4\ud2b8 \ubaa9\ub85d \ud398\uc774\uc9c0')+'">'+button('prevPage',t('Previous','\uc774\uc804'),'data-page-control')+'<span class="monitor-page-number" data-page-control aria-live="polite"></span>'+button('nextPage',t('Next','\ub2e4\uc74c'),'data-page-control')+button('retrySearch',t('Retry','\ub2e4\uc2dc \ubd88\ub7ec\uc624\uae30'),'hidden')+'</nav><div class="monitor-cue"><h3>'+t('Set order','\uacf5\uc5f0 \uc21c\uc11c')+'</h3><ol class="monitor-slots"></ol></div></section></div>'+
+      '<nav class="monitor-pagination" aria-label="'+t('Artist directory pages','\uc544\ud2f0\uc2a4\ud2b8 \ubaa9\ub85d \ud398\uc774\uc9c0')+'">'+button('prevPage',t('Previous','\uc774\uc804'),'data-page-control')+'<span class="monitor-page-number" data-page-control aria-live="polite"></span>'+button('nextPage',t('Next','\ub2e4\uc74c'),'data-page-control')+button('retrySearch',t('Retry','\ub2e4\uc2dc \ubd88\ub7ec\uc624\uae30'),'hidden')+'</nav><div class="monitor-cue" tabindex="-1"><h3>'+t('Set order','\uacf5\uc5f0 \uc21c\uc11c')+'</h3><ol class="monitor-slots"></ol></div></section></div>'+
       '<div class="monitor-pane monitor-booking" data-monitor-pane="booking" hidden></div><div class="monitor-pane monitor-manage" data-monitor-pane="manage" hidden></div>'+
       '<footer data-monitor-footer><p class="showcase-note" data-showcase-status role="status"></p>'+'<button type="button" data-monitor="tab" data-room-tab="booking" data-monitor-prep>'+t('Show prep','\uacf5\uc5f0 \uc900\ube44')+'</button><a data-showcase-youtube target="_blank" rel="noopener noreferrer" hidden></a><button type="button" data-showcase-launch>'+t('Start show','\uacf5\uc5f0 \uc2dc\uc791')+'</button></footer>'+
       '<details class="monitor-video-fallback" hidden><summary>'+t('Links by act','\ud300\ubcc4 YouTube \ub9c1\ud06c')+'</summary><div class="showcase-links"></div></details><p class="monitor-disclaimer">'+(mobile?t('Tap Play in YouTube if needed. A floating player depends on your device and YouTube settings.','\ud544\uc694\ud558\uba74 YouTube\uc5d0\uc11c \uc7ac\uc0dd\uc744 \ub204\ub974\uc138\uc694. \uc791\uc740 \ucc3d\uc740 \uae30\uae30\uc640 YouTube \uc124\uc815\uc5d0 \ub530\ub77c\uc694.')+' ':'')+t('Stage animations are fictional and do not sync to YouTube.','\uac00\uc0c1 \ubb34\ub300 \uc560\ub2c8\uba54\uc774\uc158\uc740 YouTube\uc640 \uc790\ub3d9 \ub3d9\uae30\ud654\ub418\uc9c0 \uc54a\uc544\uc694.')+'</p>';
@@ -224,7 +224,9 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     const b=event.target.closest('[data-monitor]');
     if(!b)return;
     const act=b.dataset.monitor,id=b.dataset.showcaseBand,i=Number(b.dataset.pos);
-    let selector='';
+    const lineupEdit=act==='toggle'||act==='remove'||act==='up'||act==='down';
+    if(lineupEdit&&document.activeElement?.matches('[data-monitor-query]'))document.activeElement.blur();
+    let selector='',fallback='';
     if(act==='tab'){
       tab=b.dataset.roomTab==='booking'&&!hidePreparation()?'booking':'lineup';
       const close=info().operation?dialog.querySelector('.monitor-manage .operations-close'):null;if(close)close.click();
@@ -246,13 +248,18 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
       const input=dialog.querySelector('[data-monitor-query]');input.value=query;queueSearch();
       if(act==='clear')input.focus();
     }else if(act==='remove'){
-      if(selected[i])picked.delete(selected.splice(i,1)[0]);changed();selector='[data-monitor-query]';
+      if(!selected[i])return;
+      const removed=selected.splice(i,1)[0];
+      picked.delete(removed);changed();
+      selector=selected.length?'[data-monitor="remove"][data-pos="'+Math.min(i,selected.length-1)+'"]':'[data-showcase-band="'+removed+'"]';
+      fallback='.monitor-cue';
     }else if(act==='up'||act==='down'){
       const j=i+(act==='up'?-1:1);
       if(selected[i]&&selected[j])[selected[i],selected[j]]=[selected[j],selected[i]];
-      changed();selector='[data-monitor="remove"][data-pos="'+j+'"]';
+      changed();selector='[data-monitor="'+act+'"][data-pos="'+j+'"]:not([disabled])';
+      fallback='[data-monitor="remove"][data-pos="'+j+'"]';
     }
-    if(selector)dialog.querySelector(selector)?.focus({preventScroll:true});
+    if(selector&&event.detail===0)(dialog.querySelector(selector)||(fallback?dialog.querySelector(fallback):null))?.focus({preventScroll:true});
   });
   return {
     open(){
