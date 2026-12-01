@@ -28,12 +28,11 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
   let selected=[],genre='all',query='',prepared=null,handoff=null,revision=0,showSearchLinks=false;
   let lastReady=null,lastPanel=null;
   const picked=new Map();
-  const directoryCount=8234,pageSize=20;
+  const directoryCount=8234,pageSize=20,alphabeticalCursorBase=1_000_000;
   const browsing=()=>!query.trim()&&genre==='all';
-  let cursors=[0],pageIndex=0,remote=[],searchState='',searchTicket=0,searchTimer=0,searchAbort=null;
-  const rank=r=>Number(r.id.slice(7));
-  const nextCursor=()=>searchState==='ready'&&remote.length===pageSize?rank(remote[remote.length-1]):0;
-  const canBrowseNext=()=>nextCursor()>cursors[pageIndex]&&nextCursor()<directoryCount;
+  let pageIndex=0,remote=[],searchState='',searchTicket=0,searchTimer=0,searchAbort=null;
+  const pageCursor=()=>alphabeticalCursorBase+pageIndex*pageSize;
+  const canBrowseNext=()=>searchState==='ready'&&remote.length===pageSize&&(pageIndex+1)*pageSize<directoryCount;
   const order=()=>selected.slice(0,SHOWCASE_LIMIT);
   const label=id=>{const b=showcaseBand(id);return b?t(b.en,b.ko):picked.get(id)?.name||'';};
   const button=(kind,label,extra='')=>'<button type="button" data-monitor="'+kind+'" '+extra+'>'+label+'</button>';
@@ -66,7 +65,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     }).join(''):'<p>'+t(searchState==='loading'?'Searching the artist catalog.':'No matches in this filter.',searchState==='loading'?'\uc544\ud2f0\uc2a4\ud2b8 \uba85\ub2e8\uc744 \uac80\uc0c9 \uc911\uc774\uc5d0\uc694.':'\ud574\ub2f9 \uc870\uac74\uc758 \uac80\uc0c9 \uacb0\uacfc\uac00 \uc5c6\uc5b4\uc694.')+'</p>';
     dialog.querySelector('.monitor-directory').textContent=searchState==='error'?t('The full directory did not load. Try the search again.','\uc804\uccb4 \uba85\ub2e8\uc744 \ubd88\ub7ec\uc624\uc9c0 \ubabb\ud588\uc5b4\uc694. \ub2e4\uc2dc \uac80\uc0c9\ud574\uc8fc\uc138\uc694.'):
       searchState==='loading'?t('Searching 8,234 artist records','\uc544\ud2f0\uc2a4\ud2b8 8,234\uac1c \uac80\uc0c9 \uc911'):
-      browsing()?t('Full directory: 8,234 artists','\uc804\uccb4 \uc544\ud2f0\uc2a4\ud2b8 8,234\uac1c'):
+      browsing()?t('8,234 artists / Korean alphabetical order','\uc544\ud2f0\uc2a4\ud2b8 8,234\uac1c \u00b7 \uac00\ub098\ub2e4\uc21c'):
       t('8,234 artist records searchable. Up to 20 matches shown.','\uc544\ud2f0\uc2a4\ud2b8 8,234\uac1c \uac80\uc0c9 \u00b7 \uacb0\uacfc \ucd5c\ub300 20\uac1c');
     if(old&&/^[a-z0-9-]+$/.test(old))list.querySelector('[data-showcase-band="'+old+'"]')?.focus({preventScroll:true});
   }
@@ -78,7 +77,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     const q=query.trim(),fromQuery=genreFor(q),filter=fromQuery||genre;
     const catalogGenre=['metal','electronic'].includes(filter)?filter:null;
     const term=fromQuery?'':q;
-    const browse=browsing(),after=cursors[pageIndex];
+    const browse=browsing(),after=pageCursor();
     if(!browse&&!term&&!catalogGenre){searchState='';result();return;}
     const ticket=searchTicket;searchState='loading';result();
     searchTimer=setTimeout(async()=>{
@@ -198,7 +197,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
   window.addEventListener('focus',()=>{
     if(handoff?.hidden)comeBack('hidden');else comeBack('blurred');
   });
-  dialog.addEventListener('input',event=>{if(event.target.matches('[data-monitor-query]')){const was=browsing();query=event.target.value;if(!was&&browsing()){cursors=[0];pageIndex=0;}queueSearch();}});
+  dialog.addEventListener('input',event=>{if(event.target.matches('[data-monitor-query]')){const was=browsing();query=event.target.value;if(!was&&browsing()){pageIndex=0;}queueSearch();}});
   dialog.addEventListener('click',event=>{
     const link=event.target.closest('[data-showcase-youtube],[data-showcase-youtube-act]');
     if(link){
@@ -237,11 +236,11 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     }else if(act==='prevPage'||act==='nextPage'||act==='retrySearch'){
       if(act==='prevPage'&&pageIndex>0)pageIndex--;
       if(act==='nextPage'&&canBrowseNext()){
-        cursors[pageIndex+1]=nextCursor();pageIndex++;
+        pageIndex++;
       }
       queueSearch();return;
     }else if(act==='genre'||act==='clear'){
-      if(!browsing()){cursors=[0];pageIndex=0;}
+      if(!browsing()){pageIndex=0;}
       if(act==='clear'||genreFor(query))query='';
       if(act==='genre')genre=b.dataset.genre;
       const input=dialog.querySelector('[data-monitor-query]');input.value=query;queueSearch();
@@ -264,7 +263,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     close(){dialog.hidden=true;stopSearch();},
     update,
     setInert(value){dialog.inert=value;},
-    reset(){revision++;stopSearch();picked.clear();remote=[];searchState='';cursors=[0];pageIndex=0;selected=[];query='';genre='all';tab='lineup';handoff=null;prepared=null;showSearchLinks=false;lastReady=null;},
+    reset(){revision++;stopSearch();picked.clear();remote=[];searchState='';pageIndex=0;selected=[];query='';genre='all';tab='lineup';handoff=null;prepared=null;showSearchLinks=false;lastReady=null;},
     get active(){return !dialog.hidden;},
     get externalAudio(){return !!handoff;}
   };
