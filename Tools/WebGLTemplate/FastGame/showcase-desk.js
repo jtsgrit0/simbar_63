@@ -1,5 +1,6 @@
-import {SHOWCASE_BANDS,SHOWCASE_LIMIT,showcaseBand,youtubeSearchUrl,normalizeShowcaseSelection} from './showcase.js';
+import {SHOWCASE_BANDS,SHOWCASE_LIMIT,showcaseBand,normalizeShowcaseSelection} from './showcase.js';
 import {fetchLineupPage,fetchLineupResults} from './lineup-catalog.js';
+import {lineupVideoLinks} from './lineup-video-snapshot.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initial='\u3131\u3132\u3134\u3137\u3138\u3139\u3141\u3142\u3143\u3145\u3146\u3147\u3148\u3149\u314a\u314b\u314c\u314d\u314e';
@@ -95,18 +96,20 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     },170);
   }
   function lower(){
-    const lineup=order(),url=prepared?youtubeSearchUrl(prepared.names[lineup[0]]):null;
+    const lineup=order(),linksByAct=prepared?lineupVideoLinks(lineup,prepared.names,Object.fromEntries(lineup.map(id=>[id,picked.get(id)?.name]))):null;
+    const playlist=linksByAct?.playlist,url=playlist||linksByAct?.individual[lineup[0]];
     dialog.querySelector('.monitor-slots').innerHTML=Array.from({length:SHOWCASE_LIMIT},(_,i)=>{const id=lineup[i];return '<li><small>0'+(i+1)+'</small><strong title="'+esc(id?label(id):'')+'">'+(id?esc(label(id)):t('Open slot','\ube48 \uc790\ub9ac'))+'</strong>'+(id?'<div class="monitor-edits">'+button('up','&#9664;','data-pos="'+i+'" aria-label="'+esc(t('Move earlier','\uc55e\uc73c\ub85c'))+'" '+(i===0?'disabled':''))+button('down','&#9654;','data-pos="'+i+'" aria-label="'+esc(t('Move later','\ub4a4\ub85c'))+'" '+(i===lineup.length-1?'disabled':''))+button('remove','&times;','data-pos="'+i+'" aria-label="'+esc(t('Remove','\uc81c\uc678')+' '+label(id))+'"')+'</div>':'')+'</li>';}).join('');
     dialog.querySelector('.monitor-count').textContent=lineup.length+' / '+SHOWCASE_LIMIT;
     const ready=!!url,defaults=!canLaunch()&&ready&&canUseLineupDefaults();
     const status=!lineup.length?t('Choose one to five acts from the directory.','\uac80\uc0c9 \uacb0\uacfc\uc5d0\uc11c 1~5\ud300\uc744 \uc120\ud0dd\ud558\uc138\uc694.'):
       handoff?.returned?t('You can start the show now.','\uacf5\uc5f0\uc744 \uc2dc\uc791\ud560 \uc218 \uc788\uc5b4\uc694.'):
+      playlist?t('Open the selected lineup on YouTube.','\uc120\ud0dd\ud55c \ub77c\uc778\uc5c5\uc744 YouTube\uc5d0\uc11c \uc5ec\uc138\uc694.'):
       t('Choose a video on YouTube, then return to start the show.','YouTube\uc5d0\uc11c \uc601\uc0c1\uc744 \uc9c1\uc811 \uace0\ub974\uace0 \ub3cc\uc544\uc640 \uacf5\uc5f0\uc744 \uc2dc\uc791\ud558\uc138\uc694.');
     dialog.querySelector('[data-showcase-status]').textContent=status;
     const link=dialog.querySelector('[data-showcase-youtube]');
     link.hidden=!ready;
     if(ready)link.href=url;else link.removeAttribute('href');
-    link.textContent=t('Open YouTube link','YouTube \ub9c1\ud06c \uc5f4\uae30');
+    link.textContent=playlist&&lineup.length>1?t('Open YouTube playlist','YouTube \uc7ac\uc0dd\ubaa9\ub85d \uc5f4\uae30'):t('Open YouTube link','YouTube \ub9c1\ud06c \uc5f4\uae30');
     const showcaseStart=dialog.querySelector('[data-showcase-launch]'),scheduled=dialog.querySelector('[data-monitor-scheduled]');
     showcaseStart.hidden=!lineup.length;showcaseStart.disabled=!ready||!handoff?.returned||(!canLaunch()&&!defaults);
     scheduled.hidden=!!lineup.length;scheduled.disabled=!canLaunch();
@@ -117,7 +120,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     else if(!showSearchLinks)individual.open=false;
     if(links.dataset.revision!==String(revision)){
       links.dataset.revision=String(revision);
-      links.innerHTML=ready?lineup.map(id=>'<a href="'+esc(youtubeSearchUrl(prepared.names[id]))+'" data-showcase-youtube-act target="_blank" rel="noopener noreferrer">'+esc(label(id))+'</a>').join(''):'';
+      links.innerHTML=ready?lineup.map(id=>'<a href="'+esc(linksByAct.individual[id])+'" data-showcase-youtube-act target="_blank" rel="noopener noreferrer">'+esc(label(id))+'</a>').join(''):'';
     }
   }
   function draw(){
@@ -133,7 +136,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
       '<nav class="monitor-pagination" aria-label="'+t('Artist directory pages','\uc544\ud2f0\uc2a4\ud2b8 \ubaa9\ub85d \ud398\uc774\uc9c0')+'">'+button('prevPage',t('Previous','\uc774\uc804'),'data-page-control')+'<span class="monitor-page-number" data-page-control aria-live="polite"></span>'+button('nextPage',t('Next','\ub2e4\uc74c'),'data-page-control')+button('retrySearch',t('Retry','\ub2e4\uc2dc \ubd88\ub7ec\uc624\uae30'),'hidden')+'</nav><div class="monitor-cue"><h3>'+t('Set order','\uacf5\uc5f0 \uc21c\uc11c')+'</h3><ol class="monitor-slots"></ol></div></section></div>'+
       '<div class="monitor-pane monitor-booking" data-monitor-pane="booking" hidden></div><div class="monitor-pane monitor-manage" data-monitor-pane="manage" hidden></div>'+
       '<footer data-monitor-footer><p class="showcase-note" data-showcase-status role="status"></p>'+'<button type="button" data-monitor="tab" data-room-tab="booking" data-monitor-prep>'+t('Show prep','\uacf5\uc5f0 \uc900\ube44')+'</button><button type="button" data-monitor-scheduled data-action="launch">'+t('Start scheduled show','\uae30\ubcf8 \uacf5\uc5f0 \uc2dc\uc791')+'</button><a data-showcase-youtube target="_blank" rel="noopener noreferrer" hidden></a><button type="button" data-showcase-launch>'+t('Start show','\uacf5\uc5f0 \uc2dc\uc791')+'</button></footer>'+
-      '<details class="monitor-video-fallback" hidden><summary>'+t('Search by act','\ud300\ubcc4 \uac80\uc0c9')+'</summary><div class="showcase-links"></div></details><p class="monitor-disclaimer">'+(mobile?t('Tap Play in YouTube if needed. A floating player depends on your device and YouTube settings.','\ud544\uc694\ud558\uba74 YouTube\uc5d0\uc11c \uc7ac\uc0dd\uc744 \ub204\ub974\uc138\uc694. \uc791\uc740 \ucc3d\uc740 \uae30\uae30\uc640 YouTube \uc124\uc815\uc5d0 \ub530\ub77c\uc694.')+' ':'')+t('Stage animations are fictional and do not sync to YouTube.','\uac00\uc0c1 \ubb34\ub300 \uc560\ub2c8\uba54\uc774\uc158\uc740 YouTube\uc640 \uc790\ub3d9 \ub3d9\uae30\ud654\ub418\uc9c0 \uc54a\uc544\uc694.')+'</p>';
+      '<details class="monitor-video-fallback" hidden><summary>'+t('Links by act','\ud300\ubcc4 YouTube \ub9c1\ud06c')+'</summary><div class="showcase-links"></div></details><p class="monitor-disclaimer">'+(mobile?t('Tap Play in YouTube if needed. A floating player depends on your device and YouTube settings.','\ud544\uc694\ud558\uba74 YouTube\uc5d0\uc11c \uc7ac\uc0dd\uc744 \ub204\ub974\uc138\uc694. \uc791\uc740 \ucc3d\uc740 \uae30\uae30\uc640 YouTube \uc124\uc815\uc5d0 \ub530\ub77c\uc694.')+' ':'')+t('Stage animations are fictional and do not sync to YouTube.','\uac00\uc0c1 \ubb34\ub300 \uc560\ub2c8\uba54\uc774\uc158\uc740 YouTube\uc640 \uc790\ub3d9 \ub3d9\uae30\ud654\ub418\uc9c0 \uc54a\uc544\uc694.')+'</p>';
     dialog.querySelector('[data-monitor-query]').value=query;
     result();lower();
     locale=t('en','ko');ownerAt=owner();bookingSignature=operationSignature='';lastPanel=null;
