@@ -941,3 +941,5 @@
 .showcase-room .monitor-results{max-height:clamp(205px,36vh,255px)}
 @media(max-height:525px){.showcase-room .monitor-results{max-height:clamp(113px,30vh,151px)}}
 @media(max-width:560px){.showcase-room .monitor-header-actions{gap:4px}.showcase-room .monitor-room-tabs{justify-content:flex-start}}
+
+.monitor-genres [data-genre-detail]{flex:none;font:inherit;font-size:.76em;min-height:31px;max-width:11em;padding:3px 5px;color:inherit;border:1px solid var(--monitor-stroke);border-radius:4px;background:var(--monitor-paper)}

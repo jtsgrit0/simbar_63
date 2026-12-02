@@ -1,5 +1,6 @@
 import {SHOWCASE_BANDS,SHOWCASE_LIMIT,showcaseBand,normalizeShowcaseSelection} from './showcase.js';
 import {fetchLineupPage,fetchLineupResults} from './lineup-catalog.js';
+import {lineupGenres,genreArtists,genreEvidence,hasLineupGenres} from './lineup-genre-snapshot.js';
 import {lineupVideoLinks} from './lineup-video-snapshot.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,10 +12,9 @@ const owners=[
   ['CLUB FF','Edison','\uc5d0\ub514\uc2a8','edison','owner-ff.png','Listen to the metal picks first. For hardcore, pick a band whose drummer can drive the whole stage.','\uba54\ud0c8 \ud6c4\ubcf4\ubd80\ud130 \ub4e4\uc5b4\ubd10. \ud558\ub4dc\ucf54\uc5b4\ub294 \ub4dc\ub7fc\uc774 \ubb34\ub300\ub97c \ub04c\uace0 \uac00\ub294 \ud300\uc73c\ub85c.'],
   ['PET SOUNDS','Jaiden','\uc81c\uc774\ub4e0','jaiden','owner-pet.png','Pick one pop act and one jazz act. I want the voices and instruments to fit together.','\ud31d \ud55c \ud300, \uc7ac\uc988 \ud55c \ud300\ubd80\ud130 \uace8\ub77c\ubcf4\uc790. \ubaa9\uc18c\ub9ac\uc640 \uc545\uae30 \uc18c\ub9ac\uac00 \uc798 \uc5b4\uc6b8\ub9ac\uba74 \uc88b\uaca0\uc5b4.']
 ];
-const genres=[
-  ['all','All','\uc804\uccb4'],['metal','Metal','\uba54\ud0c8'],['rock','Rock','\ub85d',['\ub77d','alternative rock','\uc5bc\ud130\ub108\ud2f0\ube0c \ub77d']],['punk','Punk','\ud391\ud06c'],
-  ['pop','Pop','\ud31d'],['electronic','Electronic','\uc77c\ub809\ud2b8\ub85c\ub2c9'],['unknown','Unclassified','\ubbf8\ubd84\ub958']
-];
+const genres=lineupGenres;
+const quickGenres=['all','metal','rock','punk','pop','electronic','jazz','folk','soul','hiphop','blues','unknown'];
+const genreName=(id,t)=>{const row=genres.find(r=>r[0]===id);return row?t(row[1],row[2]):'';};
 const genreFor=q=>genres.slice(1).find(row=>[row[1],row[2],...(row[3]||[])].some(v=>key(v)===key(q)))?.[0];
 const genreOf=band=>band.genre||'unknown';
 export const isAppleMobile=()=>/iPhone|iPod|iPad/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -30,9 +30,13 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
   const picked=new Map();
   const directoryCount=8234,pageSize=20,alphabeticalCursorBase=1_000_000;
   const browsing=()=>!query.trim()&&genre==='all';
-  let pageIndex=0,remote=[],searchState='',searchTicket=0,searchTimer=0,searchAbort=null;
+  const activeFilter=()=>genreFor(query)||genre;
+  const genreBrowse=()=>!['all','unknown'].includes(activeFilter());
+  const paged=()=>browsing()||genreBrowse();
+  let filteredCount=0,sourceCounts=[0,0,0],pageIndex=0,remote=[],searchState='',searchTicket=0,searchTimer=0,searchAbort=null;
   const pageCursor=()=>alphabeticalCursorBase+pageIndex*pageSize;
-  const canBrowseNext=()=>searchState==='ready'&&remote.length===pageSize&&(pageIndex+1)*pageSize<directoryCount;
+  const total=()=>genreBrowse()?filteredCount:directoryCount;
+  const canBrowseNext=()=>searchState==='ready'&&remote.length===pageSize&&(pageIndex+1)*pageSize<total();
   const order=()=>selected.slice(0,SHOWCASE_LIMIT);
   const label=id=>{const b=showcaseBand(id);return b?t(b.en,b.ko):picked.get(id)?.name||'';};
   const button=(kind,label,extra='')=>'<button type="button" data-monitor="'+kind+'" '+extra+'>'+label+'</button>';
@@ -42,19 +46,20 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     const hits=new Map();
     for(const entry of remote){
       const official=showcaseBand(entry.showcaseKey);
-      if(filter!=='all'&&(official?genreOf(official):entry.genre)!==filter)continue;
+      if(filter==='unknown'&&(hasLineupGenres(entry.id)||(official?genreOf(official):entry.genre)!=='unknown'))continue;
       const id=entry.id;
       if(!hits.has(id))hits.set(id,entry);
     }
     if(searchState==='error'&&!hits.size)for(const b of local)hits.set(b.id,b);
     for(const tab of dialog.querySelectorAll('[data-genre]'))tab.setAttribute('aria-pressed',tab.dataset.genre===filter);
+    dialog.querySelector('[data-genre-detail]').value=filter==='all'?'':filter;
     const pager=dialog.querySelector('.monitor-pagination');
-    pager.hidden=!browsing()&&searchState!=='error';
+    pager.hidden=(!paged()||!total())&&searchState!=='error';
     pager.querySelector('[data-monitor=prevPage]').disabled=pageIndex===0||searchState==='loading';
     pager.querySelector('[data-monitor=nextPage]').disabled=!canBrowseNext();
     pager.querySelector('[data-monitor=retrySearch]').hidden=searchState!=='error';
-    for(const b of pager.querySelectorAll('[data-page-control]'))b.hidden=!browsing();
-    pager.querySelector('.monitor-page-number').textContent=(pageIndex+1)+' / '+Math.ceil(directoryCount/pageSize);
+    for(const b of pager.querySelectorAll('[data-page-control]'))b.hidden=!paged();
+    pager.querySelector('.monitor-page-number').textContent=(pageIndex+1)+' / '+Math.max(1,Math.ceil(total()/pageSize));
     const list=dialog.querySelector('.monitor-results'),old=document.activeElement?.dataset.showcaseBand;
     list.replaceChildren();
     const rows=[...hits].slice(0,20);
@@ -65,6 +70,8 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     }).join(''):'<p>'+t(searchState==='loading'?'Searching the artist catalog.':'No matches in this filter.',searchState==='loading'?'\uc544\ud2f0\uc2a4\ud2b8 \uba85\ub2e8\uc744 \uac80\uc0c9 \uc911\uc774\uc5d0\uc694.':'\ud574\ub2f9 \uc870\uac74\uc758 \uac80\uc0c9 \uacb0\uacfc\uac00 \uc5c6\uc5b4\uc694.')+'</p>';
     dialog.querySelector('.monitor-directory').textContent=searchState==='error'?t('The full directory did not load. Try the search again.','\uc804\uccb4 \uba85\ub2e8\uc744 \ubd88\ub7ec\uc624\uc9c0 \ubabb\ud588\uc5b4\uc694. \ub2e4\uc2dc \uac80\uc0c9\ud574\uc8fc\uc138\uc694.'):
       searchState==='loading'?t('Searching 8,234 artist records','\uc544\ud2f0\uc2a4\ud2b8 8,234\uac1c \uac80\uc0c9 \uc911'):
+      genreBrowse()?t(filteredCount+' matches / artist '+sourceCounts[0]+' / work '+sourceCounts[1]+' / reference '+sourceCounts[2],
+        filteredCount+'\uac1c \u00b7 \uc18c\uac1c '+sourceCounts[0]+' \u00b7 \uc791\ud488 '+sourceCounts[1]+' \u00b7 \ucc38\uace0 '+sourceCounts[2]):
       browsing()?t('8,234 artists / Korean alphabetical order','\uc544\ud2f0\uc2a4\ud2b8 8,234\uac1c \u00b7 \uac00\ub098\ub2e4\uc21c'):
       t('8,234 artist records searchable. Up to 20 matches shown.','\uc544\ud2f0\uc2a4\ud2b8 8,234\uac1c \uac80\uc0c9 \u00b7 \uacb0\uacfc \ucd5c\ub300 20\uac1c');
     if(old&&/^[a-z0-9-]+$/.test(old))list.querySelector('[data-showcase-band="'+old+'"]')?.focus({preventScroll:true});
@@ -75,15 +82,22 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
   function queueSearch(){
     stopSearch();remote=[];
     const q=query.trim(),fromQuery=genreFor(q),filter=fromQuery||genre;
-    const catalogGenre=['metal','electronic'].includes(filter)?filter:null;
     const term=fromQuery?'':q;
+    if(genreBrowse()){
+      const rows=genreArtists(filter,key(term),key);
+      filteredCount=rows.length;sourceCounts=genreEvidence(rows,filter);
+      remote=rows.slice(pageIndex*pageSize,(pageIndex+1)*pageSize);
+      searchState='ready';result();
+      dialog.querySelector('.monitor-results').scrollTop=0;
+      return;
+    }
     const browse=browsing(),after=pageCursor();
-    if(!browse&&!term&&!catalogGenre){searchState='';result();return;}
+    if(!browse&&!term){searchState='';result();return;}
     const ticket=searchTicket;searchState='loading';result();
     searchTimer=setTimeout(async()=>{
       const ctrl=new AbortController();searchAbort=ctrl;
       try{
-        const data=await (browse?fetchLineupPage(after,ctrl.signal):fetchLineupResults(term,catalogGenre,ctrl.signal));
+        const data=await (browse?fetchLineupPage(after,ctrl.signal):fetchLineupResults(term,null,ctrl.signal));
         if(ticket!==searchTicket||dialog.hidden)return;
         remote=data;searchState='ready';result();
         dialog.querySelector('.monitor-results').scrollTop=0;
@@ -130,7 +144,10 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
       '<div class="monitor-header-actions"><strong class="monitor-day" data-monitor-day></strong><strong class="monitor-count"></strong><button type="button" data-action="ui:language">'+t('Korean','ENGLISH')+'</button><button type="button" data-action="lobby">'+t('Save / Lobby','\uc800\uc7a5 / \ub85c\ube44')+'</button></div></nav>'+
       '<div class="monitor-scene monitor-pane" data-monitor-pane="lineup"><section class="monitor-illustration"><img class="monitor-office-art" src="'+esc(asset('office/desk-'+art+'.png'))+'" alt="'+esc(t(en,ko)+' '+t('booking office','\uae30\ud68d\uc2e4'))+'"><div class="monitor-speech"><img src="'+esc(asset(face))+'" alt=""><div><strong>'+esc(t(en,ko))+'</strong><p>'+esc(t(enLine,koLine))+'</p></div></div></section>'+
       '<section class="monitor-terminal"><div class="monitor-bezel">MONITOR 01 / LIVE CUE</div><div class="monitor-search"><input data-monitor-query type="search" maxlength="70" placeholder="'+t('Name, initials or genre','\ud55c\uae00\u00b7\uc601\ubb38\u00b7\uc22b\uc790 / \ud300\uba85\u00b7\ucd08\uc131\u00b7\uc7a5\ub974')+'" aria-label="'+t('Search band name, initials or genre','\ud300\uba85\u00b7\ucd08\uc131\u00b7\uc7a5\ub974 \uac80\uc0c9')+'">'+button('clear',t('Clear','\uc9c0\uc6b0\uae30'))+'</div>'+
-      '<div class="monitor-genres" role="group" aria-label="'+t('Genres','\uc7a5\ub974')+'">'+genres.map(([id,en,ko])=>button('genre',t(en,ko),'data-genre="'+id+'"')).join('')+'</div>'+
+      '<div class="monitor-genres" role="group" aria-label="'+t('Genres','\uc7a5\ub974')+'">'+button('genre',genreName('all',t),'data-genre="all"')+
+      '<select data-genre-detail aria-label="'+t('Detailed genre','\uc138\ubd80 \uc7a5\ub974')+'"><option value="">'+t('More genres','\uc138\ubd80 \uc7a5\ub974')+'</option>'+
+      genres.filter(([id])=>id!=='all').slice().sort((a,b)=>t(a[1],a[2]).localeCompare(t(b[1],b[2]),t('en','ko'))).map(([id,en,ko])=>'<option value="'+id+'">'+esc(t(en,ko))+'</option>').join('')+'</select>'+
+      quickGenres.slice(1).map(id=>button('genre',genreName(id,t),'data-genre="'+id+'"')).join('')+'</div>'+
       '<p class="monitor-directory" role="status"></p><div class="monitor-results" aria-label="'+t('Available bands','\uc120\ud0dd \uac00\ub2a5\ud55c \ubc34\ub4dc')+'"></div>'+
       '<nav class="monitor-pagination" aria-label="'+t('Artist directory pages','\uc544\ud2f0\uc2a4\ud2b8 \ubaa9\ub85d \ud398\uc774\uc9c0')+'">'+button('prevPage',t('Previous','\uc774\uc804'),'data-page-control')+'<span class="monitor-page-number" data-page-control aria-live="polite"></span>'+button('nextPage',t('Next','\ub2e4\uc74c'),'data-page-control')+button('retrySearch',t('Retry','\ub2e4\uc2dc \ubd88\ub7ec\uc624\uae30'),'hidden')+'</nav><div class="monitor-cue" tabindex="-1"><h3>'+t('Set order','\uacf5\uc5f0 \uc21c\uc11c')+'</h3><ol class="monitor-slots"></ol></div></section></div>'+
       '<div class="monitor-pane monitor-booking" data-monitor-pane="booking" hidden></div><div class="monitor-pane monitor-manage" data-monitor-pane="manage" hidden></div>'+
@@ -197,7 +214,13 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
   window.addEventListener('focus',()=>{
     if(handoff?.hidden)comeBack('hidden');else comeBack('blurred');
   });
-  dialog.addEventListener('input',event=>{if(event.target.matches('[data-monitor-query]')){const was=browsing();query=event.target.value;if(!was&&browsing()){pageIndex=0;}queueSearch();}});
+  dialog.addEventListener('change',event=>{
+    if(!event.target.matches('[data-genre-detail]'))return;
+    genre=event.target.value||'all';pageIndex=0;
+    if(genreFor(query)){query='';dialog.querySelector('[data-monitor-query]').value='';}
+    queueSearch();
+  });
+  dialog.addEventListener('input',event=>{if(event.target.matches('[data-monitor-query]')){query=event.target.value;pageIndex=0;queueSearch();}});
   dialog.addEventListener('click',event=>{
     const link=event.target.closest('[data-showcase-youtube],[data-showcase-youtube-act]');
     if(link){
@@ -242,7 +265,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
       }
       queueSearch();return;
     }else if(act==='genre'||act==='clear'){
-      if(!browsing()){pageIndex=0;}
+      pageIndex=0;
       if(act==='clear'||genreFor(query))query='';
       if(act==='genre')genre=b.dataset.genre;
       const input=dialog.querySelector('[data-monitor-query]');input.value=query;queueSearch();
