@@ -264,3 +264,13 @@
   .sb501 .sb501-foot { min-height:17px; }
 }
 @media (prefers-reduced-motion:reduce) { .sb501 .sb501-hand.sb501-release { transition:none; } }
+.sb501 .sb501-power {
+  pointer-events:none; position:absolute; left:8px; right:8px; bottom:5px;
+  height:5px; overflow:hidden; border-radius:4px; background:#0d1620;
+  background-image:linear-gradient(to right,transparent 53.71%,#467e66 53.71% 60.57%,transparent 60.57%);
+}
+.sb501 .sb501-power i {
+  position:absolute; left:var(--sb501-power,0%); top:0; bottom:0;
+  width:2px; transform:translateX(-1px); background:#ffe0a0;
+}
+.sb501.sb501-perfect .sb501-power i {background:#c0ffca;}
