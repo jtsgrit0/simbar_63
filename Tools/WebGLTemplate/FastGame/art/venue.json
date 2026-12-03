@@ -1038,32 +1038,6 @@
       "depth": 281
     },
     {
-      "id": "front-table-left-top",
-      "points": [
-        [
-          130,
-          322
-        ],
-        [
-          214,
-          345
-        ],
-        [
-          214,
-          351
-        ],
-        [
-          195,
-          362.5
-        ],
-        [
-          112,
-          337.6
-        ]
-      ],
-      "depth": 389
-    },
-    {
       "id": "front-table-right-top",
       "points": [
         [
@@ -1174,5 +1148,17 @@
       "depth": 202,
       "hideShadow": true
     }
-  }
+  },
+  "props": [
+    {
+      "asset": "petsounds-darts-cabinet",
+      "x": -9.7303,
+      "z": -8.9575,
+      "footX": 21,
+      "footY": 106,
+      "drawWidth": 53,
+      "drawHeight": 112,
+      "depthOffset": 1
+    }
+  ]
 }

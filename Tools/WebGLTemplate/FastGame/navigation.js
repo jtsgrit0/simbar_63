@@ -32,14 +32,15 @@ const freebirdObstacles=[FREEBIRD_LAYOUT.counter,FREEBIRD_LAYOUT.stage,FREEBIRD_
 export const PETSOUNDS_LAYOUT=Object.freeze({
   id:'original',version:1,
   dj:Object.freeze([pt(-1.1005,2.5413),pt(1.1853,2.7089),pt(1.4015,3.5364),pt(-.8843,3.3688)]),
-  // Only the bases of the retained front tables occupy the cleared sofa floor.
-  tables:Object.freeze([Object.freeze({x:-6.9001,z:-7.6138,radius:.55}),Object.freeze({x:-1.8907,z:-7.4699,radius:.55})])
+  // Keep the remaining front table and the new cabinet solid.
+  tables:Object.freeze([Object.freeze({x:-1.8907,z:-7.4699,radius:.55})]),
+  dartsCabinet:Object.freeze([pt(-10.22,-8.39),pt(-9.48,-8.50),pt(-9.48,-9.30),pt(-10.22,-9.22)])
 });
 const petsoundsObstacles=[...obstacles.slice(0,3),...obstacles.slice(5)];
 // During closing, the retained tabletop silhouettes are physical obstacles,
 // not only the table legs.  The formerly seated bar guests may also use the
 // clear aisle between the stools and these tables to reach the public floor.
-const petsoundsExitTables=[[-9.75,-6.02,-6.35,-4.65],[-4.45,-6.02,-.75,-4.65]];
+const petsoundsExitTables=[[-4.45,-6.02,-.75,-4.65]];
 const nearPolygon=(point,polygon,padding=.23)=>{
   let positive=false,negative=false,near=false;
   for(let i=0;i<polygon.length;i++){
@@ -67,13 +68,14 @@ export function walkable(p,staff=false,floor=false,layout=p?.layout){
     return !floor||!reserved(p);
   }
   const closing=layout==='petsounds-exit';
-  const clearedFront=p.x>=-9.4&&p.x<=1&&p.z>=-7.3&&p.z<=-5.5;
-  if(p.x>9.1||p.z<(clearedFront?-7.3:-5.85)||p.z>3.45)return false;
+  const dartsAlcove=p.x>=-9.4&&p.x<=-5.85&&p.z>=-9.46&&p.z<=-5.5;
+  const clearedFront=dartsAlcove||(p.x>=-9.4&&p.x<=1&&p.z>=-7.3&&p.z<=-5.5);
+  if(p.x>9.1||p.z<(dartsAlcove?-9.46:clearedFront?-7.3:-5.85)||p.z>3.45)return false;
   if(closing&&p.x< -9.4)return false;
   if(!clearedFront&&p.x< -1.65&&(!closing||p.z> -3.7)&&(!staff||p.x< -9.4||p.z< -.62||p.z>1.2))return false;
   if(petsoundsObstacles.some(([x0,z0,x1,z1])=>p.x>x0-.23&&p.x<x1+.23&&p.z>z0-.23&&p.z<z1+.23))return false;
   if(closing&&petsoundsExitTables.some(([x0,z0,x1,z1])=>p.x>x0-.1&&p.x<x1+.1&&p.z>z0-.1&&p.z<z1+.1))return false;
-  if(PETSOUNDS_LAYOUT.tables.some(circle=>Math.hypot(p.x-circle.x,p.z-circle.z)<circle.radius+.23)||nearPolygon(p,PETSOUNDS_LAYOUT.dj))return false;
+  if(PETSOUNDS_LAYOUT.tables.some(circle=>Math.hypot(p.x-circle.x,p.z-circle.z)<circle.radius+.23)||nearPolygon(p,PETSOUNDS_LAYOUT.dj)||nearPolygon(p,PETSOUNDS_LAYOUT.dartsCabinet))return false;
   return !floor||!reserved(p);
 }
 export function segment(a,b,staff=false,floor=false,layout=a?.layout){
@@ -83,7 +85,7 @@ const grids=new Map();
 function grid(staff,floor,layout){
   const custom=layout==='ff'||layout==='freebird';
   const key=(custom||layout==='petsounds-exit'?layout+':':'')+staff+':'+floor;if(grids.has(key))return grids.get(key);
-  const width=48,height=custom?30:34,x0=-9.6,z0=custom?-5.8:-7.4,points=Array.from({length:width*height},(_,i)=>({x:x0+(i%width)*.4,z:z0+Math.floor(i/width)*.4}));
+  const width=48,height=custom?30:40,x0=-9.6,z0=custom?-5.8:-9.8,points=Array.from({length:width*height},(_,i)=>({x:x0+(i%width)*.4,z:z0+Math.floor(i/width)*.4}));
   const valid=points.map(p=>walkable(p,staff,floor,layout)),neighbors=points.map(()=>[]);
   for(let i=0;i<points.length;i++)if(valid[i])for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
     const x=i%width+dx,z=Math.floor(i/width)+dz,j=z*width+x;

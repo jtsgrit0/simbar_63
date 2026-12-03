@@ -13,7 +13,7 @@ import {formationAction,canForm,planFormation,startFormation,tickFormation,cance
 import {canCrowdSurf,planCrowdSurf,startCrowdSurf,tickCrowdSurf,clearCrowdSurf,snapshotCrowdSurf,restoreCrowdSurf} from './festival-surf.js';
 import {Inspection} from './inspection.js';
 import {SpectatorFeedback} from './spectator-feedback.js';
-import {ownerVenue,PETSOUNDS_STANDING_SPOTS,PET_VIP_SEATS} from './owner-venues.js';
+import {ownerVenue,PETSOUNDS_STANDING_SPOTS,PET_VIP_SEATS,PETSOUNDS_DARTS_TARGET} from './owner-venues.js';
 import {Floor,Challenges} from './floor.js';
 import {distance,walkable,reserved,setRoute,setCrowdRoute,move,FF_LAYOUT,FREEBIRD_LAYOUT} from './navigation.js';
 import {createAfterShow,sanitizeAfterShow,syncAfterShow,restoreAfterShow,ownsAfterShowActor,tickAfterShow} from './aftershow.js';
@@ -875,7 +875,7 @@ export class SimBarGame{
     if(this._usesAudience()){
       const p=this.journey.booking,m=Booking.forecast(p);
       this.actors=this.actors.filter(a=>!Audience.isAudience(a));
-      this.actors.push(...Audience.build({owner:m.venueOwner,attendance:m.attendance,showId:p.showId,day:p.day,session:this.journey.session,nameSeed:this.journey.guestNameSeed,crowdSeed:this.journey.crowdSeed}));
+      this.actors.push(...Audience.build({owner:m.venueOwner,attendance:m.attendance,showId:p.showId,day:p.day,session:this.journey.session,nameSeed:this.journey.guestNameSeed,crowdSeed:this.journey.crowdSeed,petVip:this.owner===2&&this.state.upgrades[2]>0}));
     }
     this._restoreFestivalArrivals(savedActors);
     if(layoutForOwner(this.owner)||this.owner===2)this._applyOwnerLayout({reset:true});
@@ -1055,7 +1055,7 @@ export class SimBarGame{
     if(this.owner!==2||!this.state.upgrades[2]||!this.journey.inProgress||this.journey.floorClosing||this.inspection.freezePerformers)return;
     for(const [id,seat] of Object.entries(PET_VIP_SEATS)){
       if(this.actors.some(a=>a.seatId===id&&a.visible!==false))continue;
-      const choices=this.actors.filter(a=>a.role==='guest'&&a.visible!==false&&!a.seatId&&!a.seat&&!a.waitingSeat&&!a.drunkIncident
+      const choices=this.actors.filter(a=>a.role==='guest'&&a.audienceZone!=='darts'&&a.visible!==false&&!a.seatId&&!a.seat&&!a.waitingSeat&&!a.drunkIncident
         &&!a.moving&&!a.festivalLead&&!a.festivalSupport&&!a.festivalFormation&&!a.festivalCarryTargetId&&!a._partner&&!a.audienceArrival
         &&/^(?:audience-[0-9]+|patron-[0-7])$/.test(a.id)
         &&['idle','listen','sway','cheer','headbang'].includes(a.action)
@@ -1128,7 +1128,8 @@ export class SimBarGame{
   _tickAudience(a,dt){
     if(!this.playing){a.action='idle';a.moving=false;a.y=0;return;}
     a.action=a.behavior||'listen';a.moving=false;
-    a.facing=Math.atan2(5.75-a.x,3.5-a.z);
+    if(this.owner===2&&a.audienceZone==='darts')a.facing=Math.atan2(PETSOUNDS_DARTS_TARGET.x-a.x,PETSOUNDS_DARTS_TARGET.z-a.z);
+    else a.facing=Math.atan2(5.75-a.x,3.5-a.z);
   }
   _tickFloorActors(dt){
     for(let i=0;i<this.crew.length;i++){

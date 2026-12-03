@@ -85,7 +85,7 @@ for(const showId of ['freewill','july','double'])for(const attendance of [4,8,12
 // than just the audience factory's requested array length.
 const openings=[0,1,2].map(owner=>launch(owner));
 assert.deepEqual(openings.map(({forecast})=>forecast.attendance),[30,36,24]);
-assert.deepEqual(openings.map(({g})=>g.metrics().venueCapacity),[64,80,44]);
+assert.deepEqual(openings.map(({g})=>g.metrics().venueCapacity),[64,80,60]);
 for(const {g,forecast}of openings){
   assertSafePopulation(g);assert.equal(crowd(g).length,forecast.attendance);
   const before=fixedSnapshot(g),loaded=restore(g);

@@ -943,3 +943,19 @@
 @media(max-width:560px){.showcase-room .monitor-header-actions{gap:4px}.showcase-room .monitor-room-tabs{justify-content:flex-start}}
 
 .monitor-genres [data-genre-detail]{flex:none;font:inherit;font-size:.76em;min-height:31px;max-width:11em;padding:3px 5px;color:inherit;border:1px solid var(--monitor-stroke);border-radius:4px;background:var(--monitor-paper)}
+
+.fast-game .venue-ui .petsounds-darts-entry {
+  position:absolute; left:4px; bottom:calc(max(88px, var(--tool-size)) + 24px);
+  display:grid; place-content:center; justify-items:center; gap:1px;
+  width:58px; height:58px; border-radius:50%; padding:0; z-index:1;
+  border:1px solid #dabb84; background:#151c2ae8; color:#ffe3ae; font-size:11px;
+  box-shadow:0 3px 10px #0008;
+}
+.fast-game .petsounds-darts-mount {position:absolute; inset:0; z-index:65; pointer-events:none;}
+.fast-game .petsounds-darts-mount>* {pointer-events:auto;}
+@media(max-height:500px) and (orientation:landscape) {
+  .fast-game .venue-ui .petsounds-darts-entry {
+    bottom:calc(max(68px, var(--tool-size)) + 31px); width:48px; height:48px; font-size:10px;
+  }
+  .fast-game .venue-ui .petsounds-darts-entry svg {width:19px;height:19px;}
+}

@@ -166,10 +166,10 @@ function standingBehavior(owner,showId,next){
   return roll<.18?'listen':roll<.48?'sway':roll<.83?'headbang':'cheer';
 }
 
-function build({owner=2,attendance=0,showId='freewill',day=1,session=1,nameSeed=0,crowdSeed=0}={}){
-  return buildCrowd({owner,attendance,showId,day,session,nameSeed,crowdSeed});
+function build({owner=2,attendance=0,showId='freewill',day=1,session=1,nameSeed=0,crowdSeed=0,petVip=false}={}){
+  return buildCrowd({owner,attendance,showId,day,session,nameSeed,crowdSeed,petVip});
 }
-function buildCrowd({owner,attendance,showId,day,session,nameSeed,crowdSeed},legacyOrder=false){
+function buildCrowd({owner,attendance,showId,day,session,nameSeed,crowdSeed,petVip},legacyOrder=false){
   owner=ownerIndex(owner);
   const profile=AUDIENCE_VENUES[owner],total=whole(attendance,0,profile.capacity),seed=hash(owner,day,session,showId),next=random(seed),layout=layoutFor(owner),actors=[];
   const layoutSeed=legacyOrder?0:crowdSeed,profileSpread=spreadFor(owner,layoutSeed);
@@ -204,6 +204,18 @@ function buildCrowd({owner,attendance,showId,day,session,nameSeed,crowdSeed},leg
     if(actors.length>=total)break;
     if(!walkable(point,false,true,layout?.id)||actors.some(actor=>distance(actor,point)<MIN_SPACING))continue;
     make(point.id,'guest',120+index,point,point.behavior||'dance',{tableId:point.tableId,audienceZone:'standing-tables'});
+  }
+
+  if(owner===2&&total>=28){
+    const spots=petVip?profile.dartsVipSpots:profile.dartsSpots;
+    const available=Math.min(spots.length,Math.ceil(total*.15),total-actors.length);
+    let placed=0;
+    for(const [index,point]of spots.entries()){
+      if(placed>=available)break;
+      if(!walkable(point,false,true)||actors.some(actor=>distance(actor,point)<MIN_SPACING))continue;
+      make(point.id,'guest',140+index,point,point.behavior,{audienceZone:'darts'});
+      placed++;
+    }
   }
 
   const retainIds=showId==='double'&&owner!==2&&total>=(owner===0?28:32)&&total-actors.length>=4;
@@ -257,7 +269,7 @@ function buildCrowd({owner,attendance,showId,day,session,nameSeed,crowdSeed},leg
   }
   fill(total-actors.length,()=>true);
   // At capacity an unlucky greedy ordering must not reduce the paid crowd.
-  if(actors.length!==total&&crowdSeed&&!legacyOrder)return buildCrowd({owner,attendance,showId,day,session,nameSeed,crowdSeed},true);
+  if(actors.length!==total&&crowdSeed&&!legacyOrder)return buildCrowd({owner,attendance,showId,day,session,nameSeed,crowdSeed,petVip},true);
   if(actors.length!==total)throw new Error(`Audience floor ${profile.key} has ${actors.length} safe slots for ${total} guests`);
   if(owner===2)applyPetWardrobe(actors,crowdSeed||seed);
   return actors;

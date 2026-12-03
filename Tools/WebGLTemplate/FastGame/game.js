@@ -184,12 +184,63 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   const music=new MusicPlayer({getIndex:()=>g.state.playlist,getPaused:()=>g.journey.musicPaused,tracks:catalog.playlists,baseURL:new URL('.',document.baseURI),onchange:()=>{dirty=true;},onplaystart:event=>playStats.start(event),onqualified:event=>playStats.qualify(event),onended:index=>{if(!orientationBlocked&&!g.journey.musicPaused&&['playing','closing','guide','results'].includes(g.phase)&&g.state.playlist===index)stepMusic(1);}});
   const albumArt=new AlbumArtLoader({baseURL:base,covers:assets.albumCovers});let requestedAlbumIndex=-1;
   const requestAlbum=(force=false)=>{const index=g.state.playlist;if(!music.awake||(!force&&index===requestedAlbumIndex))return;requestedAlbumIndex=index;albumArt.ensure(index);};
-  const syncOrientation=(box=host.getBoundingClientRect())=>{orientationBlocked=box.height>box.width;host.dataset.orientation=orientationBlocked?'portrait':'landscape';orientationGate.hidden=!orientationBlocked;for(const layer of[canvas,hudRoot,ref,css])layer.inert=orientationBlocked;showcaseDesk.setInert(orientationBlocked);if(orientationBlocked)music.suspend();return box;};
+  const syncOrientation=(box=host.getBoundingClientRect())=>{orientationBlocked=box.height>box.width;host.dataset.orientation=orientationBlocked?'portrait':'landscape';orientationGate.hidden=!orientationBlocked;if(orientationBlocked)dartsController?.cancelGesture?.();applyDartsInert();showcaseDesk.setInert(orientationBlocked);if(orientationBlocked)music.suspend();return box;};
   const resize=()=>{const box=syncOrientation(),s=Math.sqrt(box.width/1920*box.height/1080);ref.style.width=box.width/s+'px';ref.style.height=box.height/s+'px';ref.style.transform=`scale(${s})`;ref.style.setProperty('--guide-unit',1/Math.max(.01,s)+'px');const title=ref.querySelector('.owner-title');if(title){const fit=Math.min(1,(box.width/s-48)/1480,(box.height/s-48)/900);title.style.transform=`translate(-50%,-50%) scale(${Math.max(.1,fit)})`;}const results=ref.querySelector(".results-ref");if(results){const fit=Math.min(1,(box.width/s-24)/1080,(box.height/s-24)/900);results.style.transform=`translate(-50%,-50%) scale(${Math.max(.1,fit)})`;}viewMode.resize();world.resize?.();layoutBottomDock();layoutTrackTitles();};
   const closeMenu=(resume=true)=>{const was=ui.menu;ui.menu=null;ui.pendingService=false;ui.petMenuOpen=false;if(resume&&was&&was!=='service'&&!ui.wasPaused)g.act('resume');dirty=true;};
   // Guest orders stay live; management menus retain their pause behavior.
   const openMenu=menu=>{if(viewMode.transitioning||viewMode.viewing&&menu!=='settings')return;if(ui.menu===menu){closeMenu();return;}if(ui.menu)closeMenu();ui.wasPaused=g.paused;ui.menu=menu;ui.floorOpen=false;if(menu==='service'&&g.orders[0])announcedOrders.add(g.orders[0]);if(menu!=='service'&&(g.playing||g.closing)&&!g.paused)g.act('pause',{reason:'menu'});dirty=true;};
   const run=(action,payload={})=>{const result=g.act(action,payload);syncPourMotion();dirty=true;return result;};
+  let dartsController=null,dartsPromise=null,dartsActive=false,dartsOwnsPause=false,dartsRotation=null,dartsMount=null,dartsOpenNonce=0;
+  const dartsEntry=()=>hudRoot.querySelector('.petsounds-darts-entry');
+  const applyDartsInert=()=>{
+    for(const layer of[canvas,hudRoot,ref,css])layer.inert=orientationBlocked||dartsActive;
+    if(dartsMount){dartsMount.inert=orientationBlocked;dartsMount.hidden=orientationBlocked||!dartsActive;}
+  };
+  const finishDarts=(refocus=true)=>{
+    if(!dartsActive)return;
+    dartsActive=false;dartsOpenNonce++;dartsRotation?.disconnect();dartsRotation=null;
+    applyDartsInert();
+    if(dartsOwnsPause&&g.playing&&g.owner===2&&g.pauseReason==='darts')run('resume');
+    dartsOwnsPause=false;dirty=true;
+    if(refocus&&!stopped&&!orientationBlocked)dartsEntry()?.focus({preventScroll:true});
+  };
+  function loadDarts(){
+    if(dartsPromise)return dartsPromise;
+    if(!dartsMount){dartsMount=document.createElement('div');dartsMount.className='petsounds-darts-mount';dartsMount.hidden=true;host.append(dartsMount);}
+    const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('./darts.css',import.meta.url).href;
+    const ready=new Promise((resolve,reject)=>{link.onload=resolve;link.onerror=reject;document.head.append(link);});
+    dartsPromise=Promise.all([import('./darts.js'),ready]).then(([{createDarts}])=>{
+      if(stopped){link.remove();return null;}
+      dartsController=createDarts({host:dartsMount,onClose:finishDarts,language:()=>g.language,
+        handSrc:asset('darts/petsounds-darts-hand.png'),releaseHandSrc:asset('darts/petsounds-darts-release.png')});
+      return dartsController;
+    }).catch(error=>{link.remove();dartsPromise=null;throw error;});
+    return dartsPromise;
+  }
+  function openDarts(){
+    if(dartsActive||orientationBlocked||g.owner!==2||!g.playing||viewMode.viewing||viewMode.transitioning||ui.menu&&ui.menu!=='service')return;
+    dartsOwnsPause=!g.paused;dartsActive=true;
+    if(dartsOwnsPause)run('pause',{reason:'darts'});
+    music.suspend();applyDartsInert();
+    const phaseKey=g.journey.day+':'+g.journey.session,nonce=++dartsOpenNonce;
+    try{
+      const frame=window.frameElement;
+      if(frame?.id==='simbar-landscape-frame'){
+        dartsRotation=new MutationObserver(()=>dartsController?.cancelGesture?.());
+        dartsRotation.observe(frame.closest('#display')||frame,{attributes:true,attributeFilter:['data-rotated']});
+      }
+    }catch{/* Parent is not always accessible. */}
+    void loadDarts().then(darts=>{
+      if(!dartsActive||nonce!==dartsOpenNonce||!darts)return;
+      if(stopped||!g.playing||g.owner!==2||phaseKey!==g.journey.day+':'+g.journey.session){finishDarts(false);return;}
+      applyDartsInert();darts.open({sessionKey:phaseKey});
+    }).catch(()=>{
+      if(stopped||!dartsActive||nonce!==dartsOpenNonce)return;
+      finishDarts();
+      g._say('\ub2e4\ud2b8\ub97c \uc5f4\uc9c0 \ubabb\ud588\uc5b4\uc694. \ub2e4\uc2dc \uc2dc\ub3c4\ud574 \uc8fc\uc138\uc694.','Darts could not load. Please try again.');
+    });
+  }
+
   function layoutTrackTitles(){
     const now=performance.now(),gap=24;
     for(const mask of hudRoot.querySelectorAll('.track-title')){
@@ -253,6 +304,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     <section class="quest-panel ref-panel ${ui.questsOpen?'is-open':''}">${button('ui:quests',`<span>${t('QUESTS','퀘스트 목록')}</span><span class="quest-count">${g.goals().filter((v,i)=>v>=g.goalTargets()[i]).length}/3</span><span aria-hidden="true">${ui.questsOpen?'⌃':'⌄'}</span>`,{},`class="quest-toggle" aria-expanded="${ui.questsOpen}" aria-controls="night-quests"`)}<div class="quest-body" id="night-quests">${goalsMarkup()}</div></section>
     <div class="venue-show-badge">${esc(name(ownerVenue(g.owner)))}${stageBand?`<strong data-showcase-current="${stageBand.id}">${esc(stageBand.stageEn?t('Fictional stage: ','\uac00\uc0c1 \ubb34\ub300: ')+t(stageBand.stageEn,stageBand.stageKo):t(stageBand.en,stageBand.ko))}</strong>`:show?`<strong>${esc(name(show))}</strong><span title="${esc(prefs)}">${t('FAVORITES','선호 메뉴')} · ${esc(prefs)}</span>`:''}</div>
     <div class="ops-status" data-bind="opsStatus"></div>
+    ${g.owner===2&&g.playing&&!viewing?button('ui:darts',`<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="13" r="8"/><circle cx="11" cy="13" r="4.5"/><path d="M11 13l8-8m-2 2V3m0 4h4"/></svg><span>${t('DARTS','\uB2E4\uD2B8')}</span>`,{},`class="petsounds-darts-entry" aria-haspopup="dialog" ${ui.menu&&ui.menu!=='service'?'disabled':''}`):''}
     <nav class="venue-tools bottom-tabs" aria-label="${t('Venue management','베뉴 운영')}">
       ${tool('upgrades','UPGRADE','업그레이드','ui:upgrades')}${tool('events','EVENTS','이벤트','ui:events')}${modeButton}
     </nav>
@@ -495,7 +547,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     hudRoot.innerHTML=hud();
     for(const [tab,selector] of [['festival','.festival-actions'],['music','.track-list']]){const list=hudRoot.querySelector(selector);if(list)list.scrollTop=consoleScroll[tab];}
     ref.innerHTML=(g.phase==='lobby'?lobby():g.phase==='guide'?guide():g.phase==='results'?(mobileSettlement.matches?mobileResults():results()):'');
-    css.innerHTML=(g.phase!=='planning'&&ui.menu==='service'?service():'')+floorMarkup()+(g.phase!=='planning'&&ui.menu==='operations'?operations():'')+(ui.menu==='settings'?settings():'')+(g.paused&&(g.playing||g.closing)&&!ui.menu?pause():'')+pourMarkup();
+    css.innerHTML=(g.phase!=='planning'&&ui.menu==='service'?service():'')+floorMarkup()+(g.phase!=='planning'&&ui.menu==='operations'?operations():'')+(ui.menu==='settings'?settings():'')+(g.paused&&(g.playing||g.closing)&&!ui.menu&&!dartsActive?pause():'')+pourMarkup();
     orientationGate.innerHTML=orientationMarkup();
     if(g.phase==='planning')showcaseDesk.open();else showcaseDesk.close();
     if(css.querySelector('.pet-catalog-scroll'))css.querySelector('.pet-catalog-scroll').scrollTop=petScroll;
@@ -595,6 +647,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   function uiAction(action,p){
     switch(action){
     case'viewMode':toggleViewMode();return;
+    case'darts':openDarts();return;
     case'quests':ui.questsOpen=!ui.questsOpen;break;
     case'liveTab':ui.liveTab=p.tab==='music'?'music':'festival';if(ui.liveTab==='music')void playStats.refresh();dirty=true;break;
       case'musicPrevious':stepMusic(-1);break;
@@ -631,10 +684,10 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     }
     dirty=true;
   }
-  function handleAction(action,p={}){if(action==='launch'||orientationBlocked&&action!=='ui:fullscreen')return;if((viewMode.viewing||viewMode.transitioning)&&!['ui:viewMode','ui:musicPrevious','ui:musicNext','ui:musicToggle','playlist','ui:fullscreen','ui:settings'].includes(action)&&!(ui.menu==='settings'&&['ui:close','language','ui:holdPause'].includes(action))&&!(action==='ui:liveTab'&&p.tab==='music'))return;if(action.startsWith('ui:'))uiAction(action.slice(3),p);else{if(['menuItem','prepare'].includes(action)&&ui.menu==='service')closeMenu();if(['lobby','next','retry','start','continue','resume'].includes(action))ui.menu=null;const result=run(action,p);if(action==='menuItem'&&!result.success&&result.code==='wrong_item')ui.pendingService=true;if(action==='playlist'&&allowedTracks().includes(p.index)){run('musicState',{paused:false});music.select();}}if(g.phase!=='planning')dayDeskMusic.stop();if(action!=='ui:viewMode')wakeAudio();warmRelevantPatrons();}
+  function handleAction(action,p={}){if(dartsActive||action==='launch'||orientationBlocked&&action!=='ui:fullscreen')return;if((viewMode.viewing||viewMode.transitioning)&&!['ui:viewMode','ui:musicPrevious','ui:musicNext','ui:musicToggle','playlist','ui:fullscreen','ui:settings'].includes(action)&&!(ui.menu==='settings'&&['ui:close','language','ui:holdPause'].includes(action))&&!(action==='ui:liveTab'&&p.tab==='music'))return;if(action.startsWith('ui:'))uiAction(action.slice(3),p);else{if(['menuItem','prepare'].includes(action)&&ui.menu==='service')closeMenu();if(['lobby','next','retry','start','continue','resume'].includes(action))ui.menu=null;const result=run(action,p);if(action==='menuItem'&&!result.success&&result.code==='wrong_item')ui.pendingService=true;if(action==='playlist'&&allowedTracks().includes(p.index)){run('musicState',{paused:false});music.select();}}if(g.phase!=='planning')dayDeskMusic.stop();if(action!=='ui:viewMode'&&action!=='ui:darts')wakeAudio();warmRelevantPatrons();}
   const clickHandler=e=>{const b=e.target.closest('[data-action]');if(!b||!host.contains(b)||b.disabled)return;if(e.isTrusted&&b.dataset.action!=='ui:musicToggle')wakeSettlementSound();handleAction(b.dataset.action,b.dataset.action==='pourStop'?{stamp:e.timeStamp}:JSON.parse(b.dataset.payload||'{}'));if(e.isTrusted)syncDayDeskMusic(true);};
   const changeHandler=e=>{if(orientationBlocked)return;if(e.target.matches('[data-pet-menu-group]')){if(PET_SOUNDS_MENU_GROUPS.some(group=>group.id===e.target.value)){ui.petMenuGroup=e.target.value;const list=css.querySelector('.pet-catalog-scroll');if(list)list.scrollTop=0;dirty=true;}return;}};
-  const keyHandler=e=>{if(orientationBlocked||showcaseDesk.active||viewMode.transitioning)return;if(viewMode.viewing){if(ui.menu==='settings'&&e.key==='Escape'&&!e.repeat){e.preventDefault();closeMenu();}return;}if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))return;const key=e.key.toLowerCase();if(key==='enter'&&e.target.matches?.('.pour-track')){e.preventDefault();handleAction('pourStop',{stamp:e.timeStamp});return;}if(key===' '&&e.target.closest?.('[data-settlement-view] button'))return;if([' ','p','m','h','e','c','f','1','2','3','4','5','6','escape'].includes(key))e.preventDefault();if(key==='c'||key==='f')handleAction('quick',{kind:key==='c'?1:2});else if(key===' '){if(g.pour)handleAction('pourStop',{stamp:e.timeStamp});}else if(/^[1-6]$/.test(key))handleAction('menuItem',{item:+key-1});else if(key==='e')handleAction('prepare');else if(key==='m')uiAction('service',{});else if(key==='h')uiAction('floor',{});else if(key==='p'||key==='escape'){if(ui.menu){const service=ui.menu==='service';closeMenu();if(service&&key==='p')handleAction('pause');}else if(ui.floorOpen){ui.floorOpen=false;dirty=true;}else if(g.phase==='guide')handleAction('lobby');else handleAction(g.paused?'resume':'pause');}};
+  const keyHandler=e=>{if(dartsActive){if(!orientationBlocked&&dartsController?.handleKey(e))return;if(!orientationBlocked&&!dartsController&&e.key==='Escape')finishDarts();return;}if(orientationBlocked||showcaseDesk.active||viewMode.transitioning)return;if(viewMode.viewing){if(ui.menu==='settings'&&e.key==='Escape'&&!e.repeat){e.preventDefault();closeMenu();}return;}if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))return;const key=e.key.toLowerCase();if(key==='enter'&&e.target.matches?.('.pour-track')){e.preventDefault();handleAction('pourStop',{stamp:e.timeStamp});return;}if(key===' '&&e.target.closest?.('[data-settlement-view] button'))return;if([' ','p','m','h','e','c','f','1','2','3','4','5','6','escape'].includes(key))e.preventDefault();if(key==='c'||key==='f')handleAction('quick',{kind:key==='c'?1:2});else if(key===' '){if(g.pour)handleAction('pourStop',{stamp:e.timeStamp});}else if(/^[1-6]$/.test(key))handleAction('menuItem',{item:+key-1});else if(key==='e')handleAction('prepare');else if(key==='m')uiAction('service',{});else if(key==='h')uiAction('floor',{});else if(key==='p'||key==='escape'){if(ui.menu){const service=ui.menu==='service';closeMenu();if(service&&key==='p')handleAction('pause');}else if(ui.floorOpen){ui.floorOpen=false;dirty=true;}else if(g.phase==='guide')handleAction('lobby');else handleAction(g.paused?'resume':'pause');}};
   function wakeAudio(){
     if(orientationBlocked||showcaseLineup().length){music.suspend();return;}
     if(!['playing','closing','guide','results'].includes(g.phase)){
@@ -652,11 +705,11 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     const front=g.orders[0];
     if(ui.pendingService||front&&!announcedOrders.has(front)){ui.pendingService=false;openMenu('service');}
   }
-  function syncMusic(){if(!orientationBlocked&&!showcaseLineup().length&&['playing','closing','guide','results'].includes(g.phase)){music.sync();music.resumeContext();requestAlbum();}else music.suspend();}
+  function syncMusic(){if(!dartsActive&&!orientationBlocked&&!showcaseLineup().length&&['playing','closing','guide','results'].includes(g.phase)){music.sync();music.resumeContext();requestAlbum();}else music.suspend();}
   const structure=()=>{const j=g.journey,p=j.booking,r=g.reaction;return JSON.stringify([g.phase,g.language,g.owner,g.paused,ui,j.guideStep,p?.deskVersion,p?.freewillSelected,p?.deskDoneMask,p?.showId,p?.ticketTier,p?.promotions,p?.campaignStage,p?.soundcheckMinutes,p?.entranceMusicChoice,p?.secondSetIntro,p?.encoreSeed,p?.encoreChoice,ui.menu==='service'&&!ui.petMenuOpen?petOrderManager(g)?.mood:null,j.completedNights,g.state.playlist,g.orders[0]?.id,g.orders[0]?.item,p?.venue,g.phase==='planning'?g.state.money:ui.menu==='operations'?g.state.money:0,g.state.staff,g.state.upgrades,g.state.activeEvent,g.state.wageDebt>0,!!g.pour,g.pour?.item,r?.activeKind,r?.activeStage,r?.cooldown>0,g.guestExitFinished,j.musicPaused,j.afterShow?.departureStarted,currentShowcaseBand()]);};
   // Focus changes do not pause the venue or its music. Hidden tabs use a timer
   // for the same game rules, while visible windows keep smooth canvas frames.
-  const frame=(now,dt,{hidden})=>{if(stopped)return;if(g.pour)syncPourMotion();g.setMusicPlaybackActive(music.playing);g.setViewServiceActive(viewMode.viewing&&g.playing);g.setViewClosingActive(viewMode.viewing&&g.closing);if(!orientationBlocked)g.tick(dt);warmRelevantPatrons();syncMusic();syncDayDeskMusic();if(previousPhase!==g.phase){if(g.phase==='results'&&['playing','closing','guide'].includes(previousPhase))freshSettlement=settlementKey();if(g.phase==='planning'){showcaseDesk.reset();}else showcaseDesk.close();if(!['playing','closing'].includes(g.phase)){viewMode.reset();g.setViewServiceActive(false);g.setViewClosingActive(false);viewReturnTab=null;}ui.menu=null;ui.floorOpen=false;previousPhase=g.phase;dirty=true;}maybeOrderPopup();const key=structure();if((dirty||key!==lastKey)&&!viewMode.transitioning){rebuild();lastKey=key;nextHud=0;}if(!hidden&&now>=nextHud)update();if(settlementNodes)syncSettlementMotion();if(!hidden)world.render(now,worldState());};
+  const frame=(now,dt,{hidden})=>{if(stopped)return;if(g.pour)syncPourMotion();g.setMusicPlaybackActive(music.playing);g.setViewServiceActive(viewMode.viewing&&g.playing);g.setViewClosingActive(viewMode.viewing&&g.closing);if(!orientationBlocked)g.tick(dt);warmRelevantPatrons();syncMusic();syncDayDeskMusic();if(previousPhase!==g.phase){if(dartsActive&&!g.playing){dartsController?.close();finishDarts(false);}if(g.phase==='results'&&['playing','closing','guide'].includes(previousPhase))freshSettlement=settlementKey();if(g.phase==='planning'){showcaseDesk.reset();}else showcaseDesk.close();if(!['playing','closing'].includes(g.phase)){viewMode.reset();g.setViewServiceActive(false);g.setViewClosingActive(false);viewReturnTab=null;}ui.menu=null;ui.floorOpen=false;previousPhase=g.phase;dirty=true;}maybeOrderPopup();const key=structure();if((dirty||key!==lastKey)&&!viewMode.transitioning){rebuild();lastKey=key;nextHud=0;}if(!hidden&&now>=nextHud)update();if(settlementNodes)syncSettlementMotion();if(!hidden)world.render(now,worldState());};
   const gameLoop=createBackgroundLoop({onframe:frame});
   host.addEventListener('click',clickHandler);host.addEventListener('change',changeHandler);document.addEventListener('keydown',keyHandler);const observer=new ResizeObserver(resize);observer.observe(host);g.onchange=()=>{};
   const statsResume=()=>playStats.resume(),statsVisibility=()=>{syncDayDeskMusic();if(!document.hidden)statsResume();};
@@ -666,7 +719,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   rebuild();update();world.render(0,worldState());gameLoop.start();
   // The first frame was drawn above. Animation scheduling must not block startup.
 
-  const result={g,world,canvas,albumArt,viewMode,root:host,get orientationBlocked(){return orientationBlocked;},destroy(){stopped=true;dayDeskMusic.destroy();mobileSettlement.removeEventListener('change',settlementMediaChanged);if(settlementAudio&&settlementAudio.state!=='closed')void settlementAudio.close().catch(()=>{});gameLoop.destroy();observer.disconnect();host.removeEventListener('click',clickHandler);host.removeEventListener('change',changeHandler);document.removeEventListener('keydown',keyHandler);g.setViewServiceActive(false);g.setViewClosingActive(false);viewMode.destroy();music.destroy();playStats.destroy();clearInterval(statsRefreshTimer);window.removeEventListener('online',statsResume);document.removeEventListener('visibilitychange',statsVisibility);albumArt.destroy();g.save();world.destroy?.();host.remove();}};
+  const result={g,world,canvas,albumArt,viewMode,root:host,get orientationBlocked(){return orientationBlocked;},destroy(){stopped=true;dartsController?.destroy?.();finishDarts(false);dayDeskMusic.destroy();mobileSettlement.removeEventListener('change',settlementMediaChanged);if(settlementAudio&&settlementAudio.state!=='closed')void settlementAudio.close().catch(()=>{});gameLoop.destroy();observer.disconnect();host.removeEventListener('click',clickHandler);host.removeEventListener('change',changeHandler);document.removeEventListener('keydown',keyHandler);g.setViewServiceActive(false);g.setViewClosingActive(false);viewMode.destroy();music.destroy();playStats.destroy();clearInterval(statsRefreshTimer);window.removeEventListener('online',statsResume);document.removeEventListener('visibilitychange',statsVisibility);albumArt.destroy();g.save();world.destroy?.();host.remove();}};
   window.simbarGame=g;
   return result;
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {SimBarGame,catalog} from './WebGLTemplate/FastGame/core.js';
 import {Audience} from './WebGLTemplate/FastGame/audience.js';
-import {AUDIENCE_VENUES,PETSOUNDS_STANDING_SPOTS} from './WebGLTemplate/FastGame/owner-venues.js';
+import {AUDIENCE_VENUES,PETSOUNDS_STANDING_SPOTS,PETSOUNDS_DARTS_SPOTS} from './WebGLTemplate/FastGame/owner-venues.js';
 import {PETSOUNDS_LAYOUT,walkable,segment,pathfind,setRoute,move,distance} from './WebGLTemplate/FastGame/navigation.js';
 import {EXIT_POINT} from './WebGLTemplate/FastGame/aftershow.js';
 
@@ -10,14 +10,30 @@ const memory=()=>{const values=new Map();return{getItem:key=>values.get(key)??nu
 const people=g=>g.actors.filter(a=>Audience.isAudience(a));
 const snapshot=g=>people(g).map(a=>({id:a.id,role:a.role,visible:a.visible,x:a.x,z:a.z,homeX:a.homeX,homeZ:a.homeZ,slot:a.slot})).sort((a,b)=>a.id.localeCompare(b.id));
 const meta=JSON.parse(readFileSync(new URL('./WebGLTemplate/FastGame/art/venue.json',import.meta.url),'utf8'));
-assert.equal(Audience.capacity(2),44);assert.equal(AUDIENCE_VENUES[2].seats.length,8);
+assert.equal(Audience.capacity(2),60);assert.equal(AUDIENCE_VENUES[2].seats.length,8);
 assert.deepEqual(AUDIENCE_VENUES[2].seats.filter(s=>s.id.startsWith('lounge-')).map(s=>s.id),['lounge-0','lounge-1','lounge-2','lounge-3']);
 assert.deepEqual(PETSOUNDS_STANDING_SPOTS.map(s=>s.id),['lounge-4','lounge-5','lounge-6']);
 assert.equal(AUDIENCE_VENUES[0].seats.length,6);assert.equal(AUDIENCE_VENUES[1].standingSpots.length,10);
 for(const [index,feet]of [[0,[319,150]],[1,[365,163]],[2,[444,189]],[3,[488,202]]])assert.deepEqual(meta.seatedActors['lounge-'+index].feet,feet);
 for(const spot of PETSOUNDS_STANDING_SPOTS)assert.equal(meta.seatedActors[spot.id],undefined);
 assert(!meta.occluders.some(o=>o.id?.startsWith('front-sofa-')));
-for(const id of ['rear-table-left','rear-table-right','front-table-left-top','front-table-right-top','petsounds-dj-front','petsounds-dj-side'])assert(meta.occluders.some(o=>o.id===id),id);
+for(const id of ['rear-table-left','rear-table-right','front-table-right-top','petsounds-dj-front','petsounds-dj-side'])assert(meta.occluders.some(o=>o.id===id),id);
+
+assert(!meta.occluders.some(o=>o.id==='front-table-left-top'));
+assert.equal(meta.props.find(prop=>prop.asset==='petsounds-darts-cabinet').drawHeight,112);
+assert.equal(PETSOUNDS_LAYOUT.tables.length,1);
+assert.equal(walkable({x:-9.36,z:-8.79}),false,'Cabinet footprint must remain solid');
+assert.equal(walkable({x:-6.9001,z:-7.6138}),true,'Removed table footprint must be open');
+for(const petVip of [false,true]){
+  const cast=Audience.build({owner:2,attendance:60,showId:'double',petVip,crowdSeed:25});
+  const darts=cast.filter(a=>a.audienceZone==='darts');
+  assert.equal(cast.length,60);
+  assert.equal(darts.length,petVip?5:PETSOUNDS_DARTS_SPOTS.length);
+  for(const a of darts){
+    assert(walkable(a,false,true),a.id+' darts floor is blocked');
+    assert(pathfind(a,EXIT_POINT,{layout:'petsounds-exit'}).length,a.id+' cannot leave the darts floor');
+  }
+}
 
 // The footprint is the actual angled case rather than its entire sprite box.
 // An approach route must turn around its front without crossing its padding.
@@ -42,12 +58,13 @@ for(const spot of PETSOUNDS_STANDING_SPOTS){
 
 function open(){
   const g=new SimBarGame({storage:memory(),seed:17});assert(g.act('owner',{index:2}).success);
-  g.journey.completedNights=2;g.journey.day=3;g.state.fans=100;g.state.upgrades[1]=1;
-  assert(g.act('start').success);assert(g.act('selectShow',{showId:'double'}).success);
-  assert(g.act('deskWork',{task:0}).success);assert(g.act('deskWork',{task:1}).success);assert(g.act('launch').success);
+  g.journey.completedNights=2;g.journey.day=3;g.state.fans=900;g.state.upgrades[1]=1;
+  assert(g.act('start').success);assert(g.act('selectShow',{showId:'double'}).success);assert(g.act('ticket',{tier:0}).success);
+  assert(g.act('deskWork',{task:0}).success);assert(g.act('deskWork',{task:1}).success);
+  assert(g.act('deskSecondSetIntro',{speaker:'freewill'}).success);assert(g.act('launch').success);
   while(g.phase==='guide')g.act('guide');return g;
 }
-const g=open();assert.equal(g.metrics().attendance,44);assert.equal(people(g).filter(a=>a.visible!==false).length,44);
+const g=open(),attendance=g.metrics().attendance;assert.equal(attendance,60);assert.equal(people(g).filter(a=>a.visible!==false).length,attendance);
 for(const spot of PETSOUNDS_STANDING_SPOTS){const a=g.actors.find(a=>a.id===spot.id);assert(a);assert.equal(a.role,'guest');assert.equal(a.seat,false);assert(walkable(a));}
 const before=snapshot(g),reloaded=new SimBarGame({storage:g.storage});reloaded.act('continue');
 assert.deepEqual(snapshot(reloaded),before,'Saving a revised room changed its audience');
@@ -63,7 +80,7 @@ for(const [index,spot]of PETSOUNDS_STANDING_SPOTS.entries()){
 }
 const savedCast=old.native.actors.filter(Audience.isAudience).map(a=>a.id).sort();
 const migrated=new SimBarGame({storage:memory(),seed:1});assert(migrated.importSave(old));migrated.act('continue');
-assert.deepEqual(people(migrated).map(a=>a.id).sort(),savedCast);assert.equal(people(migrated).filter(a=>a.visible!==false).length,44);
+assert.deepEqual(people(migrated).map(a=>a.id).sort(),savedCast);assert.equal(people(migrated).filter(a=>a.visible!==false).length,attendance);
 for(const [index,spot]of PETSOUNDS_STANDING_SPOTS.entries()){
   const a=migrated.actors.find(a=>a.id===spot.id);assert.equal(a.role,'guest');assert.equal(a.slot,108+index);assert.equal(a.seat,false);
   assert.equal(a.x,spot.x);assert.equal(a.z,spot.z);assert(walkable(a));
@@ -79,7 +96,7 @@ const migratedSnapshot=snapshot(migrated);migrated.save();const again=new SimBar
 const blocked=JSON.parse(g.exportSave()),fan=blocked.native.actors.find(a=>a.id==='patron-0');
 Object.assign(fan,{x:.15,z:3,homeX:.15,homeZ:3,targetX:.15,targetZ:3});
 const recovered=new SimBarGame({storage:memory()});assert(recovered.importSave(blocked));recovered.act('continue');
-const safe=recovered.actors.find(a=>a.id===fan.id);assert(walkable(safe));assert(walkable({x:safe.homeX,z:safe.homeZ}));assert.equal(people(recovered).filter(a=>a.visible!==false).length,44);
+const safe=recovered.actors.find(a=>a.id===fan.id);assert(walkable(safe));assert(walkable({x:safe.homeX,z:safe.homeZ}));assert.equal(people(recovered).filter(a=>a.visible!==false).length,attendance);
 assert.equal(catalog.owners[recovered.owner].id,catalog.owners[2].id);
 
 // Exercise the paid full-capacity room through real greetings, cleared-floor
@@ -99,4 +116,4 @@ for(let time=0;time<300&&g.phase!=='results';time+=.05){
 assert(checkedResume);assert.equal(g.phase,'results');assert(people(g).every(a=>a.visible===false));
 const receipt=[g.state.money,g.journey.xp,g.journey.completedNights];g.save();
 const settled=new SimBarGame({storage:g.storage});settled.act('continue');settled.tick(1);assert.deepEqual([settled.state.money,settled.journey.xp,settled.journey.completedNights],receipt);
-console.log('PASS: Petsounds eight preserved seats, three standing former sofa guests, 44-person fresh/saved cast, physical clear-floor exits, DJ/table collision, precise occluders and safe legacy migration');
+console.log('PASS: Petsounds eight preserved seats, three standing former sofa guests, 60-person capacity and fresh/saved cast, physical clear-floor exits, DJ/table collision, precise occluders and safe legacy migration');
