@@ -49,6 +49,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   const propImages=predecoded.propImages||Object.fromEntries(await Promise.all(Object.entries(VENUE_PROPS).map(async([key,file])=>[key,await loadImage(asset(file))])));
   const bandAtlases=predecoded.bandAtlases||Object.fromEntries(await Promise.all(bandModels.bands.map(async band=>[band.id,await loadImage(asset(band.file))])));
   const festivalAtlases=predecoded.festivalAtlases||Object.fromEntries(await Promise.all(Object.entries(festivalModels.atlases).map(async([key,definition])=>[key,await loadImage(asset(definition.file))])));
+  const petHallManager=await loadImage(asset('manager/pet-hall-manager.png'));
   const [inspectors,inspectionModels,venueFeatures,venueFeatureModels]=await Promise.all([predecoded.inspectors||loadImage(asset('inspectors.png')),predecoded.inspectionModels||loadMetadata('inspection-models.json'),predecoded.venueFeatures||loadImage(asset('venue-features.png')),predecoded.venueFeatureModels||loadMetadata('venue-features.json')]);
   // The lobby has no authored patrons. Fetch only the chosen venue's crowd
   // in the background; the existing atlas covers a cold resume meanwhile.
@@ -132,7 +133,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
       performance.mark('simbar-patrons-owner-'+owner+'-ready');
     }).catch(()=>patronOwners.set(owner,performance.now()+10000));
   }
-  const assets={patronArt,albumCovers:{},female,ff,pet,seoul,venue,venues,backdrops,propImages,bandModels,bandAtlases,festivalModels,festivalAtlases,inspectors,inspectionModels,venueFeatures,venueFeatureModels,venueMetas:{...predecoded.venueMetas,ff:ffVenueMeta,freebird:freebirdVenueMeta},sprites:predecoded.sprites||atlases.animation,atlases,spriteMeta,venueMeta};
+  const assets={patronArt,petHallManager,albumCovers:{},female,ff,pet,seoul,venue,venues,backdrops,propImages,bandModels,bandAtlases,festivalModels,festivalAtlases,inspectors,inspectionModels,venueFeatures,venueFeatureModels,venueMetas:{...predecoded.venueMetas,ff:ffVenueMeta,freebird:freebirdVenueMeta},sprites:predecoded.sprites||atlases.animation,atlases,spriteMeta,venueMeta};
   await document.fonts.load('16px SimBarUI');
   const g=new SimBarGame();
   const warmRelevantPatrons=()=>{

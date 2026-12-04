@@ -653,6 +653,12 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     ctx.restore();
   }
 
+  function drawPetHallManager(actor,state,action){
+    const sheet=assets.petHallManager,dirs={FR:0,BR:1,BL:2,FL:3};
+    const row=dirs[pixelFacing(actor,'hired-1',action,state)]??0;
+    const col=action==='clean'?5+Math.floor(seconds*6)%2:actor.moving?1+Math.floor(seconds*7)%4:0;
+    ctx.drawImage(sheet,col*64,row*64,64,64,-27,-51,54,54);
+  }
   function drawActor(a,state){
     if(state.owner===1&&a.ffIncident){drawFFIncidentGuest(a);return;}
     if(state.owner===2&&a.chairDance){drawChairDanceGuest(a);return;}
@@ -679,7 +685,9 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     const varied=!!pose.kind,bob=!band&&active?(varied?pose.bob:['dance','mosh','slam'].includes(action)?Math.round(Math.sin(seconds*5+hash(a.id)%17)*.6):0):0;
     ctx.save();ctx.translate(Math.round(p.x+(active?pose.sway:0)),Math.round(p.y+bob-(jump?.lift||0)-(active?pose.lift||0:0)));if(active&&pose.lean)ctx.rotate(pose.lean);
     if(surf&&!entry.horizontal&&!full?.horizontal){ctx.rotate(-Math.PI/2);ctx.translate(0,-7);}
-    if(full){
+    if(state.owner===2&&a.id==='hired-1'&&ready(assets.petHallManager)){
+      drawPetHallManager(a,state,action);
+    }else if(full){
       if(!drawWholePatron(ctx,art,full))throw new Error('Missing verified patron frame');
       if(active&&pose.phoneLight&&full.clip!=='flash')drawPhoneLight(a,role,action,pose,size,state);
     }else if(atlas){const scale=size/atlas.sh,dw=entry.drawWidth||meta.drawWidth||atlas.sw*scale,dh=size,footX=entry.footX??meta.footX??atlas.sw/2,footY=entry.footY??meta.footY??atlas.sh,dx=Math.round(-footX*dw/atlas.sw),dy=Math.round(-footY*dh/atlas.sh);if(atlas.flip)ctx.scale(-1,1);if(active&&pose.festivalAction==='skank')drawSkankFrame(atlas,dx,dy,Math.round(dw),Math.round(dh),pose);else ctx.drawImage(atlas.sheet,atlas.sx,atlas.sy,atlas.sw,atlas.sh,dx,dy,Math.round(dw),Math.round(dh));if(active&&pose.phoneLight)drawPhoneLight(a,role,action,pose,size,state);}
