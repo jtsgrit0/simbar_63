@@ -10,18 +10,22 @@ const TEXT = {
   en:{title:'Pet Sounds Darts 501',close:'Back to show',rules:'Double out \u00b7 outer bull 25 / inner bull 50',you:'You',opponent:'Regular',aim:'01  AIM',aimHint:'Move on the pad to aim in both axes',throw:'02  THROW',throwHint:'Push up briefly and release',desktop:'Space to throw',remaining:'Darts left',yourTurn:'Your turn',theirTurn:'Regular\u2019s turn',bust:'Bust! Back to the start of the turn.',miss:'Miss',won:'You win!',lost:'Regular wins',again:'New game',locked:'Aim locked',abort:'Throw cancelled',help:'Arrow keys aim \u00b7 Space throws \u00b7 Esc returns'}
 };
 
-// Power affects only the vertical landing point, never lateral aim.
-const SWEET_LOW=.94,SWEET_HIGH=1.06,MAX_POWER=1.75,KEY_MS=280;
+const SWEEP_MS=700,ZONE_LOW=.48,ZONE_HIGH=.52,PEAK_ERROR=84,DEFAULT_AIM=[241,150];
 const BALANCE={
- ko:{push:'\ucd08\ub85d \uad6c\uac04\uc5d0\uc11c \ub193\uae30',key:'\uc2a4\ud398\uc774\uc2a4\ub97c \ub20c\ub800\ub2e4 \ucd08\ub85d \uad6c\uac04\uc5d0\uc11c \ub193\uae30',short:'\uc57d\ud588\uc5b4\uc694 \u00b7 \uc544\ub798\ub85c',long:'\uac15\ud588\uc5b4\uc694 \u00b7 \uc704\ub85c',clean:'\uc815\ud655\ud55c \ub9b4\ub9ac\uc2a4'},
- en:{push:'Release in the green zone',key:'Hold Space and release in the green zone',
-     short:'Soft release: low',long:'Hard release: high',clean:'Clean release'}
+ ko:{push:'\ub204\ub974\uace0 \uc788\ub2e4\uac00 \ucd08\ub85d \uad6c\uac04\uc5d0\uc11c \ub193\uae30',key:'\uc2a4\ud398\uc774\uc2a4\ub97c \ub20c\ub800\ub2e4 \ub193\uae30',above:'\uc870\uc900\uc810\ubcf4\ub2e4 \uc704',below:'\uc870\uc900\uc810\ubcf4\ub2e4 \uc544\ub798',clean:'\uc815\ud655\ud55c \ud0c0\uc774\ubc0d'},
+ en:{push:'Hold, then release in the green zone',key:'Hold Space, then release',
+     above:'Above aim',below:'Below aim',clean:'Perfect timing'}
 };
-export function landingForRelease(aim,power) {
- const force=clamp(power,0,MAX_POWER);
- const error=force<SWEET_LOW?force-SWEET_LOW:force>SWEET_HIGH?force-SWEET_HIGH:0;
- return {xy:[aim[0],aim[1]-Math.sign(error)*Math.round(57*Math.pow(Math.abs(error),1.03))],
-         quality:error<0?'short':error>0?'long':'clean'};
+
+export function positionForHold(ms) {
+  const phase=Math.max(0,ms)/SWEEP_MS%2;
+  return phase<=1?phase:2-phase;
+}
+
+export function landingForTiming(aim,position) {
+  const marker=clamp(position,0,1);
+  const drift=marker<ZONE_LOW?(marker-ZONE_LOW)/ZONE_LOW:marker>ZONE_HIGH?(marker-ZONE_HIGH)/(1-ZONE_HIGH):0;
+  return {xy:[aim[0],aim[1]+drift*PEAK_ERROR],quality:drift===0?'clean':drift<0?'above':'below'};
 }
 
 export function scoreDart(x,y) {
@@ -78,6 +82,10 @@ function makeBoard() {
     <circle cx="150" cy="150" r="8" fill="#b16c79" stroke="#1a2226"/>
     <circle cx="150" cy="150" r="119" fill="url(#sb501-holes)"/>
     <g class="sb501-hits"></g>
+    <g class="sb501-impact" style="display:none">
+      <line stroke="#ffde8c" stroke-width="1.4" stroke-dasharray="3 4"/>
+      <circle r="4" fill="#ffde8c" stroke="#151b25" stroke-width="1.1"/>
+    </g>
     <g class="sb501-cross" transform="translate(150 150)">
       <circle r="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
       <circle r="1.4" fill="currentColor"/>
@@ -120,13 +128,16 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
       <div class="sb501-turn"><span class="sb501-current"></span><span class="sb501-count"></span></div>
     </div>
     <div class="sb501-play">
-      <div class="sb501-board">${makeBoard()}<img class="sb501-hand" alt="" hidden></div>
+      <div class="sb501-stage">
+        <div class="sb501-board">${makeBoard()}<img class="sb501-hand" alt="" hidden></div>
+        <div class="sb501-timing" aria-hidden="true"><div class="sb501-timing-track"><i></i></div></div>
+      </div>
       <div class="sb501-controls">
         <div class="sb501-aim-card"><b data-l="aim"></b><span class="sb501-hint" data-l="aimHint"></span>
           <button class="sb501-aim" type="button"><span class="sb501-aim-dot"></span><span aria-hidden="true"></span></button>
         </div>
         <div class="sb501-throw-card"><b data-l="throw"></b><span class="sb501-hint" data-l="throwHint"></span>
-          <button class="sb501-throw" type="button"><span class="sb501-arrow" aria-hidden="true"></span><span class="sb501-power" aria-hidden="true"><i></i></span></button>
+          <button class="sb501-throw" type="button"><span class="sb501-arrow" aria-hidden="true"></span></button>
           <span class="sb501-desktop" data-l="desktop"></span>
         </div>
       </div>
@@ -139,6 +150,7 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
   const q=s=>layer.querySelector(s);
   const aimPad=q('.sb501-aim'),throwPad=q('.sb501-throw'),closeBtn=q('.sb501-close'),again=q('.sb501-again');
   const cross=q('.sb501-cross'),flier=q('.sb501-flight'),hits=q('.sb501-hits'),img=q('.sb501-hand');
+  const timing=q('.sb501-timing-track'),impact=q('.sb501-impact');
   const releaseImg=releaseHandSrc?new win.Image():null;
   if (releaseImg) releaseImg.src=releaseHandSrc;
   if (handSrc) {
@@ -146,8 +158,8 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
     img.addEventListener('error',()=>{img.hidden=true;});
     img.src=handSrc;
   }
-  let t=TEXT.ko,match=createMatch(),target=[150,74],points=[],status='',openState=false,locked=null,drag=null,aimDrag=null;
-  let lastSession,restoreFocus,timer=0,frame=0,anim=false,ctx=null,observer=null,keyStarted=null,keyFrame=0,power=0,balance=BALANCE.ko;
+  let t=TEXT.ko,match=createMatch(),target=DEFAULT_AIM.slice(),points=[],status='',openState=false,locked=null,aimDrag=null;
+  let lastSession,restoreFocus,timer=0,frame=0,anim=false,ctx=null,observer=null,hold=null,gaugeFrame=0,balance=BALANCE.ko;
   function chooseLanguage() {
     const value=typeof language==='function'?language():language;
     t=value==='en'?TEXT.en:TEXT.ko;
@@ -157,7 +169,7 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
     q('[data-l="throwHint"]').textContent=balance.push;
     q('[data-l="desktop"]').textContent=balance.key;
     aimPad.setAttribute('aria-label',t.aimHint);
-    throwPad.setAttribute('aria-label',t.throwHint);
+    throwPad.setAttribute('aria-label',balance.push);
   }
   function paint() {
     q('.sb501-you').textContent=match.scores[0];
@@ -171,7 +183,7 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
     const inactive=anim||match.turn!==0||match.winner!==null;
     // Active pointer capture must remain alive until release.
     aimPad.disabled=inactive;
-    throwPad.disabled=inactive&&!drag;
+    throwPad.disabled=inactive&&!hold;
     again.hidden=match.winner===null;
     q('.sb501-status').textContent=locked?t.locked:status;
     hits.replaceChildren(...points.filter(entry=>entry.shot.code!=='MISS').map(entry=>{
@@ -186,6 +198,7 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
   }
   function setAim(x,y) {
     if (!openState||locked||anim||match.turn!==0||match.winner!==null) return;
+    impact.style.display='none';
     target=[clamp(x,4,296),clamp(y,4,296)];
     paint();
   }
@@ -213,23 +226,49 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
       if (openState&&match.turn===1&&!anim) launch(npcTarget(match.scores[1]),1);
     },450);
   }
-  const idealDistance=()=>clamp(throwPad.getBoundingClientRect().height*.48,25,36);
-  function gauge(value) {
-    power=clamp(value,0,MAX_POWER);
-    throwPad.style.setProperty('--sb501-power',power/MAX_POWER*100+'%');
-    layer.classList.toggle('sb501-perfect',power>=SWEET_LOW&&power<=SWEET_HIGH);
+  function eventTime(event) {
+    const now=win.performance.now(),at=event.timeStamp;
+    return Number.isFinite(at)&&at>0&&at<=now+1&&now-at<60000?at:now;
   }
-  function clearPower(){
-    gauge(0);
-    if(keyFrame)win.cancelAnimationFrame(keyFrame);
-    keyFrame=0;keyStarted=null;
+  function gauge(position) {
+    timing.style.setProperty('--sb501-marker',position*100+'%');
+    layer.classList.toggle('sb501-perfect',position>=ZONE_LOW&&position<=ZONE_HIGH);
   }
-  function releaseAt(xy,power){
-    const result=landingForRelease(xy,power);
-    clearPower();
-    launch(result.xy,0,result.quality);
+  function stopGauge() {
+    if(gaugeFrame)win.cancelAnimationFrame(gaugeFrame);
+    gaugeFrame=0;hold=null;
   }
-  function launch(xy,actor=0,quality='') {
+  function startHold(event,kind,id) {
+    if(!openState||anim||match.turn!==0||match.winner!==null||hold||locked||aimDrag!==null)return false;
+    readyAudio();
+    locked=target.slice();
+    hold={kind,id,start:eventTime(event)};
+    impact.style.display='none';
+    gauge(0);paint();
+    const tick=now=>{
+      if(!hold)return;
+      gauge(positionForHold(now-hold.start));
+      gaugeFrame=win.requestAnimationFrame(tick);
+    };
+    gaugeFrame=win.requestAnimationFrame(tick);
+    return true;
+  }
+  function releaseAt(event) {
+    const aim=locked;
+    const position=positionForHold(eventTime(event)-hold.start);
+    stopGauge();gauge(position);
+    const result=landingForTiming(aim,position);
+    launch(result.xy,0,result.quality,aim);
+  }
+  function showImpact(aim,xy) {
+    if(!aim)return;
+    const line=impact.querySelector('line'),dot=impact.querySelector('circle');
+    line.setAttribute('x1',aim[0]);line.setAttribute('y1',aim[1]);
+    line.setAttribute('x2',xy[0]);line.setAttribute('y2',xy[1]);
+    dot.setAttribute('cx',xy[0]);dot.setAttribute('cy',xy[1]);
+    impact.style.removeProperty('display');
+  }
+  function launch(xy,actor=0,quality='',aim=null) {
     if (!openState||anim||match.winner!==null||match.turn!==actor) return;
     locked=null;
     anim=true;
@@ -258,6 +297,7 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
       if (points.length>6) points.shift();
       status=registered.bust?t.bust:(shot.code==='MISS'?t.miss:shot.code+'  -'+shot.points);
       if(quality)status+=(status?' / ':'')+balance[quality];
+      showImpact(aim,xy);
       beep(shot.points>0);
       paint();
       if (match.winner!==null) again.focus({preventScroll:true});
@@ -280,61 +320,40 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
   aimPad.addEventListener('pointermove',e=>{if(aimDrag===e.pointerId)movePointer(e);});
   for (const ev of ['pointerup','pointercancel','lostpointercapture']) aimPad.addEventListener(ev,endAim);
   function cancelGesture(message=false) {
-    if(keyStarted!==null){clearPower();locked=null;paint();}
-    if (drag) {
-      const id=drag.id;
-      drag=null;locked=null;clearPower();
-      if (throwPad.hasPointerCapture?.(id)) throwPad.releasePointerCapture(id);
-      if (message) status=t.abort;
+    if(hold) {
+      const active=hold;
+      stopGauge();locked=null;gauge(0);
+      if(active.kind==='pointer'&&throwPad.hasPointerCapture?.(active.id))throwPad.releasePointerCapture(active.id);
+      if(message)status=t.abort;
       paint();
     }
-    if (aimDrag!==null) {
+    if(aimDrag!==null) {
       const id=aimDrag;
       aimDrag=null;
-      if(aimPad.hasPointerCapture?.(id)) aimPad.releasePointerCapture(id);
+      if(aimPad.hasPointerCapture?.(id))aimPad.releasePointerCapture(id);
     }
   }
   throwPad.addEventListener('pointerdown',e=>{
-    if (e.button!==0||!openState||anim||match.turn!==0||match.winner!==null||drag||locked||aimDrag!==null) return;
-    readyAudio();
-    drag={id:e.pointerId,x:e.clientX,y:e.clientY};
-    locked=target.slice();
+    if(e.button!==0||!startHold(e,'pointer',e.pointerId))return;
     throwPad.setPointerCapture?.(e.pointerId);
-    paint();
     e.preventDefault();
   });
-  throwPad.addEventListener('pointermove',e=>{
-    if(drag?.id!==e.pointerId) return;
-    const rise=clamp(drag.y-e.clientY,0,80);
-    gauge(rise/idealDistance());
-    throwPad.style.setProperty('--sb501-push',-rise*.28+'px');
-    img.style.setProperty('--sb501-push',-rise*.2+'px');
+  throwPad.addEventListener('pointerup',e=>{
+    if(hold?.kind==='pointer'&&hold.id===e.pointerId)releaseAt(e);
   });
-  function release(e) {
-    if (drag?.id!==e.pointerId) return;
-    const dy=drag.y-e.clientY,dx=e.clientX-drag.x,xy=locked;
-    const ideal=idealDistance(),threshold=Math.max(6,ideal*.23);
-    drag=null;locked=null;
-    throwPad.style.removeProperty('--sb501-push');
-    img.style.removeProperty('--sb501-push');
-    if (dy>=threshold && dy>=Math.abs(dx)*.8) releaseAt(xy,dy/ideal);
-    else {clearPower();status=t.abort;paint();}
-  }
-  throwPad.addEventListener('pointerup',release);
-  for (const ev of ['pointercancel','lostpointercapture']) throwPad.addEventListener(ev,e=>{
-    if(drag?.id!==e.pointerId)return;
-    throwPad.style.removeProperty('--sb501-push');img.style.removeProperty('--sb501-push');cancelGesture(true);
+  for(const ev of ['pointercancel','lostpointercapture'])throwPad.addEventListener(ev,e=>{
+    if(hold?.kind==='pointer'&&hold.id===e.pointerId)cancelGesture(true);
   });
   throwPad.addEventListener('click',e=>{
-    // A pointer must complete the push gesture; the synthetic keyboard click is an alternative.
-    if(e.detail===0&&!drag&&!anim&&!locked){readyAudio();releaseAt(target.slice(),.88);}
+    if(e.detail!==0)return;
+    if(hold?.kind==='activation')releaseAt(e);
+    else startHold(e,'activation',null);
   });
   function close() {
     if(!openState)return false;
     openState=false;
     win.clearTimeout(timer);win.cancelAnimationFrame(frame);
     timer=0;frame=0;anim=false;
-    throwPad.style.removeProperty('--sb501-push');img.style.removeProperty('--sb501-push');
     img.classList.remove('sb501-release');flier.style.display='none';
     if (handSrc&&img.getAttribute('src')!==handSrc)img.src=handSrc;
     cancelGesture();
@@ -348,12 +367,11 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
     return true;
   }
   function reset() {
-    match=createMatch();target=[150,74];points=[];status='';
-    paint();
+    match=createMatch();target=DEFAULT_AIM.slice();points=[];status='';
+    impact.style.display='none';gauge(0);paint();
     aimPad.focus({preventScroll:true});
   }
   function cancelOnResize() {
-    throwPad.style.removeProperty('--sb501-push');img.style.removeProperty('--sb501-push');
     cancelGesture();
   }
   function open(options={}) {
@@ -361,7 +379,8 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
     restoreFocus=doc.activeElement;
     chooseLanguage();
     if('sessionKey' in options&&options.sessionKey!==lastSession) {
-      lastSession=options.sessionKey;match=createMatch();target=[150,74];points=[];status='';
+      lastSession=options.sessionKey;match=createMatch();target=DEFAULT_AIM.slice();points=[];status='';
+      impact.style.display='none';gauge(0);
     }
     openState=true;
     layer.hidden=false;
@@ -393,14 +412,8 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
     } else if(k==='Escape') close();
     else if(k==='Enter'&&(doc.activeElement===closeBtn||doc.activeElement===again)) doc.activeElement.click();
     else if(k===' '&&doc.activeElement===again) doc.activeElement.click();
-    else if((k===' '||k==='Enter')&&!event.repeat&&!locked&&!anim&&match.turn===0&&match.winner===null){
-      readyAudio();locked=target.slice();keyStarted=win.performance.now();paint();
-      const tick=now=>{
-        if(keyStarted===null)return;
-        gauge((now-keyStarted)/KEY_MS);
-        keyFrame=win.requestAnimationFrame(tick);
-      };
-      keyFrame=win.requestAnimationFrame(tick);
+    else if(k===' '||k==='Enter') {
+      if(!event.repeat)startHold(event,'key',k);
     }
     else if(k.startsWith('Arrow')) {
       const dx=k==='ArrowLeft'?-1:k==='ArrowRight'?1:0,dy=k==='ArrowUp'?-1:k==='ArrowDown'?1:0;
@@ -413,11 +426,9 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
   again.addEventListener('click',reset);
   layer.addEventListener('keydown',handleKey);
   function finishKey(event) {
-    if(keyStarted===null||!openState||(event.key!==' '&&event.key!=='Enter'))return;
+    if(hold?.kind!=='key'||!openState||hold.id!==event.key)return;
     event.preventDefault();
-    const amount=(win.performance.now()-keyStarted)/KEY_MS,xy=locked;
-    if (amount>=.22&&xy)releaseAt(xy,amount);
-    else {clearPower();locked=null;status=t.abort;paint();}
+    releaseAt(event);
   }
   layer.addEventListener('keyup',finishKey);
   function destroy() {
