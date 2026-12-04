@@ -130,3 +130,73 @@ export function tickDrunkIncident(state,actors,dt){
   if(state.participants.every(item=>item.phase==='gone'))state.phase='done';
   syncDrunkIncident(state,actors);
 }
+
+const chairDuration=7.5,chairExitLimit=30;
+const chairCenter={x:4.7,z:-2.35};
+const chairPhases=new Set(['dance','exit','done']);
+const chairMix=value=>{
+  let n=value>>>0;
+  n=Math.imul(n^(n>>>16),0x7feb352d);
+  n=Math.imul(n^(n>>>15),0x846ca68b);
+  return (n^(n>>>16))>>>0;
+};
+export function chairDanceTime(owner,day,session,seed,lastDay=0){
+  if(owner!==2||day<3||lastDay>0&&day-lastDay<4)return null;
+  const roll=chairMix(seed^Math.imul(day,0x9e3779b1)^Math.imul(session,0x85ebca6b)^0x43484149);
+  return roll%100<16?40+((roll>>>8)%62):null;
+}
+export function sanitizeChairDance(raw,session){
+  if(!raw||raw.session!==session||!chairPhases.has(raw.phase)||!customerId(raw.id))return null;
+  return {session,id:raw.id,phase:raw.phase,
+    elapsed:finite(raw.elapsed,0,0,raw.phase==='dance'?chairDuration:chairExitLimit),
+    x:finite(raw.x,chairCenter.x),z:finite(raw.z,chairCenter.z),y:0,
+    egressPrepared:raw.egressPrepared===true,standingReleased:raw.standingReleased===true,
+    egressAt:Math.trunc(finite(raw.egressAt,0,0,3)),
+    egress:Array.isArray(raw.egress)?raw.egress.slice(0,3).filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.z)).map(p=>({x:finite(p.x),z:finite(p.z)})):[]};
+}
+function poseChairDance(state,actor){
+  if(!actor)return;
+  actor.chairDance=state.phase;actor.chairDanceAge=state.elapsed;
+  actor.drunkIncident=state.phase==='done'?'gone':'chair';
+  if(state.phase==='done'){actor.visible=false;actor.moving=false;}
+  else if(state.phase==='dance'){actor.action='dance';actor.moving=false;actor.y=0;}
+  else actor.action='walk';
+}
+export function createChairDance(actors,orders,session){
+  const busy=new Set(orders.map(o=>o.id));
+  const chosen=actors.filter(a=>a.role==='guest'&&a.visible!==false&&customerId(a.id)&&!busy.has(a.id)&&!a.seat&&!a.seatId&&
+    !a.drunkIncident&&!a.moving&&!a._partner&&!a.festivalAction&&!a.festivalLead&&!a.festivalSupport&&!a.festivalFormation&&
+    !a.audienceArrival&&a.audienceZone!=='darts'&&distance(a,chairCenter)<2.8&&walkable(a,false,false,a.layout))
+    .sort((a,b)=>distance(a,chairCenter)-distance(b,chairCenter)||a.id.localeCompare(b.id))[0];
+  if(!chosen)return null;
+  const state={session,id:chosen.id,phase:'dance',elapsed:0,x:chosen.x,z:chosen.z,y:0,egress:[],egressAt:0};
+  clearPerformance(chosen);poseChairDance(state,chosen);return state;
+}
+export function restoreChairDance(state,actors){
+  if(!state)return;
+  const actor=find(actors,state.id);
+  if(!actor){state.phase='done';return;}
+  actor.x=state.x;actor.z=state.z;actor.y=0;
+  clearPerformance(actor);poseChairDance(state,actor);
+}
+export function tickChairDance(state,actors,dt){
+  if(!state||state.phase==='done')return '';
+  const actor=find(actors,state.id);
+  if(!actor){state.phase='done';return '';}
+  if(state.phase==='dance'){
+    state.elapsed=Math.min(chairDuration,state.elapsed+dt);
+    if(state.elapsed>=chairDuration){
+      state.phase='exit';state.elapsed=0;prepareCustomerExit(state,actor);
+      poseChairDance(state,actor);return 'exit';
+    }
+  }else {
+    state.elapsed=Math.min(chairExitLimit,state.elapsed+dt);
+    if(tickCustomerExit(state,actor,actors,dt,2.15)||state.elapsed>=chairExitLimit){
+      state.phase='done';actor._path=[];actor._pathAt=0;
+    }
+  }
+  state.x=actor.x;state.z=actor.z;
+  poseChairDance(state,actor);
+  return '';
+}
+
