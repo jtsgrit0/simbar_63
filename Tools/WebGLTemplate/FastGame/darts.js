@@ -11,11 +11,15 @@ const TEXT = {
 };
 
 const DEFAULT_AIM=[241,150];
+const AIM_OVAL={rx:46,ry:21};
+const DOT_MARGIN=5;
 
 export function pointForAim(aim,ms) {
+  const x=.96*Math.sin(2*Math.PI*ms/1050);
+  const y=.93*Math.sqrt(1-x*x)*Math.sin(2*Math.PI*ms/670+.55);
   return [
-    clamp(aim[0]+12*Math.cos(2*Math.PI*ms/1370)*Math.cos(2*Math.PI*ms/11200),4,296),
-    clamp(aim[1]+11*Math.sin(2*Math.PI*ms/940),4,296)
+    clamp(aim[0]+(AIM_OVAL.rx-DOT_MARGIN)*x,4,296),
+    clamp(aim[1]+(AIM_OVAL.ry-DOT_MARGIN)*y,4,296)
   ];
 }
 
@@ -100,8 +104,8 @@ function makeBoard() {
       <circle r="4" fill="#ffde8c" stroke="#151b25" stroke-width="1.1"/>
     </g>
     <g class="sb501-cross" transform="translate(150 150)">
-      <ellipse rx="31" ry="14" fill="none" stroke="#171820" stroke-width="4"/>
-      <ellipse rx="31" ry="14" fill="none" stroke="currentColor" stroke-width="1.7"/>
+      <ellipse rx="${AIM_OVAL.rx}" ry="${AIM_OVAL.ry}" fill="none" stroke="#171820" stroke-width="4"/>
+      <ellipse rx="${AIM_OVAL.rx}" ry="${AIM_OVAL.ry}" fill="none" stroke="currentColor" stroke-width="1.7"/>
     </g>
     <g class="sb501-release-point" transform="translate(150 150)">
       <circle r="3.2" fill="currentColor" stroke="#171820" stroke-width="1.6"/>
