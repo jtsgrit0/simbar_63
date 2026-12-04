@@ -50,6 +50,7 @@
       frame.src=game.href;
       viewport.append(frame);
       new ResizeObserver(fit).observe(viewport);
+      window.addEventListener('resize',fit);
       window.addEventListener('pageshow',fit);
       try{history.replaceState(history.state,'',game.href);}catch{}
     })();

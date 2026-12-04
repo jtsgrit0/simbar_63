@@ -9,9 +9,13 @@
   <script>
     (() => {
       if(window.self!==window.top||!/^https?:$/.test(location.protocol))return;
-      const touchDevice=navigator.userAgentData?.mobile||/Android|iPhone|iPod|iPad/i.test(navigator.userAgent)
+      const reportedMobile=navigator.userAgentData?.mobile||navigator.userAgentData?.platform==='Android'
+        ||/Android|iPhone|iPod|iPad/i.test(navigator.userAgent)
         ||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-      if(!touchDevice)return;
+      const compactTouch=Math.min(window.innerWidth,window.innerHeight)<=760
+        &&(matchMedia('(pointer: coarse)').matches
+          ||(navigator.maxTouchPoints>1&&matchMedia('(hover: none)').matches));
+      if(!reportedMobile&&!compactTouch)return;
       const display=new URL('mobile-landscape.html',location.href);
       display.search=location.search;
       display.hash=location.hash;
