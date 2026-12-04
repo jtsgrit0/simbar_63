@@ -31,6 +31,7 @@ const clone=value=>JSON.parse(JSON.stringify(value));
 const finite=(n,fallback,a,b)=>Number.isFinite(+n)?clamp(+n,a,b):fallback;
 const round=n=>{const f=Math.floor(n),r=n-f;return r===.5?(f%2===0?f:f+1):Math.round(n);};
 const point=(x,z)=>({x,z});
+const petHallRoute=Object.freeze([point(-3.15,-4.18),point(-5.35,-4.18),point(-7.5,-4.18),point(-5.35,-4.18)].map(Object.freeze));
 const cleanStops=[point(2.2,-3.9),point(2.2,.75),point(8.45,.75),point(8.35,-3.8),point(4.2,-4.8),point(7.9,-4.8)];
 const orderSlots=[point(-1.5,-1.75),point(-.85,-2.25),point(-.15,-2.7),point(.6,-3.1),point(1.4,-3.5),point(2.2,-3.7),point(3,-4)];
 const loungeHomes=[[-8.55,6.4],[-7,6.4],[-4.45,6.4],[-2.95,6.4],[-8.35,-6.5],[-6.85,-6.5],[-3.45,-6.5]];
@@ -989,7 +990,7 @@ export class SimBarGame{
       }else if(a.id==='bartender')home=layout?layout.bartender:point(-7.3,-.565);
       else if(a.id==='server')home=layout?layout.server:point(-4.2,-.565);
       else if(a.id==='hired-0')home=layout?layout.barback:point(-5.8,-.565);
-      else if(a.id==='hired-1')home=layout?.floorhost||point(-.4,-4.9);
+      else if(a.id==='hired-1')home=this.owner===2?petHallRoute[0]:layout?.floorhost||point(-.4,-4.9);
       if(home){
         a.homeX=home.x;a.homeZ=home.z;
         if(migrated||reset){a.x=a.targetX=home.x;a.z=a.targetZ=home.z;a.y=0;a.action='idle';}
@@ -1079,6 +1080,27 @@ export class SimBarGame{
     return alternatives[0]||null;
   }
   _beginEscort(){const guest=this._ensureGuest(),worker=this.actors.find(a=>a.id==='server');this.escort={worker:worker.id,phase:'join',homeX:worker.homeX,homeZ:worker.homeZ};worker.action='escort';worker._partner=guest.id;guest._partner=worker.id;const goal=this._escortFollowGoal(worker,guest,point(guest.x-.5,guest.z-.3));if(goal)(this.closing?setCrowdRoute:setRoute)(worker,goal,this.actors,false);}
+  _tickPetHallManager(a,dt){
+    if(!this.playing||this.inspection.freezePerformers){a.moving=false;a.action='idle';return;}
+    const stops=petHallRoute;
+    let i=int(a._hallStop,0,stops.length-1);
+    const goal=stops[i];
+    a._exitNavLayout='petsounds-exit';
+    if(distance(a,goal)<.14){
+      a.moving=false;a.action='idle';a.facing=0;
+      a._hallPause=(a._hallPause??1.15)-dt;
+      if(a._hallPause>0)return;
+      a._hallStop=(i+1)%stops.length;a._hallPause=null;a._hallRetry=0;
+      a._path=[];a._pathAt=0;
+      return;
+    }
+    a._hallRetry=Math.max(0,(a._hallRetry||0)-dt);
+    if(!a._hallRetry&&(!a._path?.length||a._pathAt>=a._path.length||distance(point(a.targetX,a.targetZ),goal)>.035||a._blocked>.27)){
+      setCrowdRoute(a,goal,this.actors,false);a._hallRetry=.55;
+    }
+    move(a,dt,1.22,this.actors);
+    a.action=a.moving?'walk':'idle';
+  }
   _tickBartender(a,dt){
     if(!this.playing){a.moving=false;a.action='idle';return;}
     // The authored staff aisle is straight and clear. Keep the same guarded
@@ -1158,6 +1180,7 @@ export class SimBarGame{
         continue;
       }
       if(a.id==='bartender'){this._tickBartender(a,dt);continue;}
+      if(this.owner===2&&a.id==='hired-1'){this._tickPetHallManager(a,dt);continue;}
 
       if(['queue','return','arrive','to-stage'].includes(a.action)){
         if(['return','arrive','to-stage'].includes(a.action)&&(!a._path?.length||a._pathAt>=a._path.length)&&distance(a,point(a.targetX,a.targetZ))>.2){
