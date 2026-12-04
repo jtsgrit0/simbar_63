@@ -143,6 +143,9 @@
   image-rendering:pixelated;
   transform:translate(0,var(--sb501-push,0px));
 }
+.sb501 .sb501-hand:not(.sb501-release) {
+  filter:url("#sb501-held-flight-color");
+}
 .sb501 .sb501-hand.sb501-release {
   transform:translate(-5px,calc(-8px + var(--sb501-push,0px)));
   transition:transform 110ms ease-out;

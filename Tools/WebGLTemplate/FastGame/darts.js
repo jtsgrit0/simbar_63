@@ -57,6 +57,19 @@ function ringSlice(start,end,r0,r1) {
   return `M${x1} ${y1}A${r1} ${r1} 0 0 1 ${x2} ${y2}L${x3} ${y3}A${r0} ${r0} 0 0 0 ${x4} ${y4}Z`;
 }
 
+function dartShape(opponent=false) {
+  const wing=opponent?'#d29a55':'#e65d50', shade=opponent?'#764924':'#842b30';
+  return `<path d="M0 0 12 -2 14 -3 25 -3 28 -1.7 36 -1.4 41 -7 48 -6 45 0 48 6 41 7 36 1.4 28 1.7 25 3 14 3 12 2Z" fill="#19151a" stroke="#17141b" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M0 0 13 -1.5V1.4Z" fill="#e9ded1"/>
+    <path d="M12 -1.4 14 -3 25 -3 28 -1.6V1.6L25 3H14L12 1.3Z" fill="#aeb1b6"/>
+    <path d="M13.5 -1.7H26.3M15 -2.7V2.6M18 -2.7V2.6M21 -2.7V2.6M24 -2.7V2.6" fill="none" stroke="#ebe7e2" stroke-width=".9"/>
+    <path d="M16 -1V2.7M19 -1V2.7M22 -1V2.7M25 -1V2.4" stroke="#555865" stroke-width=".85"/>
+    <path d="M28 -.8 43 -1.2 43 1.4 28 1.2Z" fill="#27242b"/>
+    <path d="M35 0 41 -6.5 47 -5.8 44.6 0Z" fill="${wing}"/>
+    <path d="M35 0 44.6 0 47 5.8 41 6.5Z" fill="${shade}"/>
+    <path d="m38 -.8 3.6 -4.1 3.6 -.4-1.7 3.9z" fill="#f8b791"/>`;
+}
+
 function makeBoard() {
   const arcs=SECTORS.map((n,i)=>{
     const a=angle(i),s=a-Math.PI/20,e=a+Math.PI/20,[x,y]=p(135,a);
@@ -66,7 +79,16 @@ function makeBoard() {
     return paths+`<text x="${x}" y="${y}" dominant-baseline="central" text-anchor="middle" fill="#f3eee2" font-size="12">${n}</text>`;
   }).join('');
   return `<svg viewBox="0 0 300 300" class="sb501-board-svg" aria-hidden="true">
-    <defs><pattern id="sb501-holes" width="3" height="3" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".37" fill="#11161d" opacity=".66"/></pattern></defs>
+    <defs>
+      <pattern id="sb501-holes" width="3" height="3" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".37" fill="#11161d" opacity=".66"/></pattern>
+      <filter id="sb501-held-flight-color" color-interpolation-filters="sRGB">
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -9 9 0 0 -.13" result="greenKey"/>
+        <feComposite in="greenKey" in2="SourceAlpha" operator="in" result="wings"/>
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0 .92 0 0 .08  0 .27 0 0 0  0 .23 0 0 0  0 0 0 1 0" result="tint"/>
+        <feComposite in="tint" in2="wings" operator="in" result="redWings"/>
+        <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="redWings"/></feMerge>
+      </filter>
+    </defs>
     <circle cx="150" cy="150" r="145" fill="#131820" stroke="#54616a" stroke-width="2"/>
     <circle cx="150" cy="150" r="143" fill="none" stroke="#252f39" stroke-width="2"/>
     ${arcs}<circle cx="150" cy="150" r="18" fill="#427968" stroke="#1a2226"/>
@@ -78,16 +100,15 @@ function makeBoard() {
       <circle r="4" fill="#ffde8c" stroke="#151b25" stroke-width="1.1"/>
     </g>
     <g class="sb501-cross" transform="translate(150 150)">
-      <circle r="19" fill="none" stroke="#171820" stroke-width="4"/>
-      <circle r="19" fill="none" stroke="currentColor" stroke-width="1.7"/>
+      <ellipse rx="31" ry="14" fill="none" stroke="#171820" stroke-width="4"/>
+      <ellipse rx="31" ry="14" fill="none" stroke="currentColor" stroke-width="1.7"/>
     </g>
     <g class="sb501-release-point" transform="translate(150 150)">
       <circle r="3.2" fill="currentColor" stroke="#171820" stroke-width="1.6"/>
     </g>
-    <g class="sb501-flight" style="display:none" fill="none">
-      <path d="M0 0h29" stroke="#282330" stroke-width="4"/>
-      <path d="M0 0h29" stroke="#eddfb6" stroke-width="1.4"/>
-      <path d="M27 0l8 -5l7 0l-4 5l4 5l-7 0z" fill="#aee9ce"/>
+    <g class="sb501-flight" style="display:none">
+      <g class="sb501-dart-player">${dartShape()}</g>
+      <g class="sb501-dart-opponent" style="display:none">${dartShape(true)}</g>
     </g>
   </svg>`;
 }
@@ -143,6 +164,7 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
   const aimPad=q('.sb501-aim'),throwPad=q('.sb501-throw'),closeBtn=q('.sb501-close'),again=q('.sb501-again');
   const cross=q('.sb501-cross'),flier=q('.sb501-flight'),hits=q('.sb501-hits'),img=q('.sb501-hand');
   const point=q('.sb501-release-point'),impact=q('.sb501-impact');
+  const playerFlight=q('.sb501-dart-player'),opponentFlight=q('.sb501-dart-opponent');
   const releaseImg=releaseHandSrc?new win.Image():null;
   if (releaseImg) releaseImg.src=releaseHandSrc;
   if (handSrc) {
@@ -151,6 +173,7 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
     img.src=handSrc;
   }
   let t=TEXT.ko,match=createMatch(),target=DEFAULT_AIM.slice(),points=[],status='',openState=false,locked=null,aimDrag=null;
+  let paintedPoints,paintedLast;
   let lastSession,restoreFocus,timer=0,frame=0,anim=false,ctx=null,observer=null,hold=null,pointFrame=0;
   function chooseLanguage() {
     const value=typeof language==='function'?language():language;
@@ -177,13 +200,13 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
     throwPad.disabled=inactive&&!hold;
     again.hidden=match.winner===null;
     q('.sb501-status').textContent=locked?t.locked:status;
+    const last=points[points.length-1];
+    if(paintedPoints===points&&paintedLast===last)return;
+    paintedPoints=points;paintedLast=last;
     hits.replaceChildren(...points.filter(entry=>entry.shot.code!=='MISS').map(entry=>{
-      const c=doc.createElementNS('http://www.w3.org/2000/svg','path');
-      c.setAttribute('d','M0 0h9l4 -2l3 0l-1 2l1 2l-3 0l-4 -2');
-      c.setAttribute('stroke',entry.actor?'#edab84':'#d1f0ce');
-      c.setAttribute('fill','none');
-      c.setAttribute('stroke-width','1.6');
-      c.setAttribute('transform',`translate(${entry.xy[0]} ${entry.xy[1]}) rotate(${entry.rotation})`);
+      const c=doc.createElementNS('http://www.w3.org/2000/svg','g');
+      c.innerHTML=dartShape(entry.actor!==0);
+      c.setAttribute('transform',`translate(${entry.xy[0]} ${entry.xy[1]}) rotate(${entry.rotation}) scale(.58)`);
       return c;
     }));
   }
@@ -261,6 +284,8 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
     const straight=Math.atan2(xy[1]-from[1],xy[0]-from[0])*180/Math.PI+180;
     const shot=scoreDart(...xy);
     const duration=win.matchMedia?.('(prefers-reduced-motion: reduce)').matches?30:235;
+    playerFlight.style.display=actor===0?'':'none';
+    opponentFlight.style.display=actor===0?'none':'';
     flier.style.removeProperty('display');
     img.classList.toggle('sb501-release',actor===0);
     if (actor===0&&releaseImg?.complete&&releaseImg.naturalWidth>0) img.src=releaseHandSrc;
