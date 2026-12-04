@@ -611,7 +611,50 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     ctx.restore();
   }
 
+  function drawFFIncidentGuest(actor){
+    if(['return','done'].includes(actor.ffIncident))return;
+    const looking=actor.ffIncident==='look',talking=actor.ffIncident==='bother';
+    const time=finite(actor.ffIncidentAge),walk=actor.moving,phase=Math.floor(time*7)%4;
+    const step=walk?[0,2,0,-2][phase]:0,gesture=talking?[0,2,1,3][phase]:0;
+    const side=looking?(Math.floor(time*3)%2?1:-1):pixelDirection(Math.sin(finite(actor.facing)),Math.cos(finite(actor.facing))).endsWith('R')?1:-1;
+    const p=actorPoint(actor),bob=walk&&phase%2?1:0;
+    ellipse(ctx,p.x,p.y+1,5,1,'#16182360');
+    ctx.save();ctx.translate(Math.round(p.x),Math.round(p.y-bob));ctx.scale(side,1);
+    const box=(c,x,y,w,h)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h);};
+    const shape=(c,ps)=>polygon(ctx,ps.map(([x,y])=>({x,y})),c);
+    const ink='#211929',skin='#ca9578',lite='#ebbaa0',shirt='#563646';
+    for(const k of [-1,1]){
+      const x=k*4+k*step,y=Math.max(0,k*step-1);
+      shape(ink,[[k*4-3,-19],[k*4+3,-17],[x+3,-3-y],[x+5,-1-y],[x+5,1-y],[x-4,1-y],[x-4,-4-y]]);
+      shape(k===1?'#55515d':'#3a3747',[[k*4-2,-17],[k*4+2,-17],[x+2,-4-y],[x-2,-3-y]]);
+      box('#a09588',x-2,-1-y,5,1);
+    }
+    shape(ink,[[-10,-29],[-5,-33],[4,-33],[9,-29],[10,-23],[8,-18],[4,-16],[-6,-17],[-9,-20]]);
+    shape(shirt,[[-8,-27],[-4,-31],[4,-31],[8,-28],[8,-23],[6,-19],[3,-18],[-6,-19],[-8,-22]]);
+    shape('#704653',[[-6,-28],[-4,-30],[-2,-29],[-1,-20],[-6,-20]]);
+    box('#886351',-2,-34,5,4);
+    shape(ink,[[-7,-40],[-5,-46],[-1,-49],[4,-48],[7,-45],[8,-40],[6,-37],[6,-34],[2,-32],[-3,-32],[-6,-35]]);
+    shape(skin,[[-5,-41],[-4,-45],[-1,-47],[3,-46],[6,-43],[6,-39],[7,-37],[5,-36],[4,-34],[1,-33],[-3,-34],[-5,-36]]);
+    shape(lite,[[-2,-45],[0,-46],[4,-45],[6,-42],[5,-40],[2,-40],[-1,-42]]);
+    box('#a4a0a3',-6,-40,2,5);box('#a4a0a3',-4,-35,2,2);
+    box('#655052',1,-41,4,1);box('#604754',4,-40,1,1);box('#87575b',3,-36,3,1);
+    box('#c67d65',3,-38,1,1);box('#c38a72',0,-37,2,1);box('#c29f8b',2,-34,2,1);
+    box('#b88a3d',-4,-32,1,3);box('#e8bc63',-3,-30,1,3);box('#f6d47c',-2,-28,4,1);box('#c69e4d',2,-30,1,3);
+    box('#f6d47c',3,-32,1,3);box('#f6d47c',0,-27,2,2);
+    shape(ink,[[-7,-28],[-10,-25],[-9,-19],[-7,-16-step],[-4,-17-step],[-5,-22],[-4,-28]]);
+    box(skin,-8,-19-step,3,3);
+    const y=-25-gesture;
+    shape(ink,[[6,-29],[9,-27],[9,-22],[15,y+5],[15,y+8],[11,y+8],[6,-21],[4,-25]]);
+    shape(skin,[[8,-24],[12,y+5],[14,y+5],[14,y+7],[11,y+7],[7,-22]]);
+    if(actor.ffIncident!=='exit'){
+      box(ink,11,y-2,6,8);box('#b9bfc0',12,y-1,4,6);box('#b17437',12,y+1,4,3);
+      box('#ebce85',12,y+1,4,1);box('#efe8d6',12,y-1,1,4);
+    }
+    ctx.restore();
+  }
+
   function drawActor(a,state){
+    if(state.owner===1&&a.ffIncident){drawFFIncidentGuest(a);return;}
     if(state.owner===2&&a.chairDance){drawChairDanceGuest(a);return;}
     if(a.role==='inspector'){drawInspector(a);return;}
     let role=String(a.role||'guest').toLowerCase();if(role==='band')role=String(a.id||'singer');if(role==='seated'&&a.id?.startsWith('bar-seat-'))role='barseated';
@@ -659,6 +702,9 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
       ctx.fillStyle='#f4dfbd';ctx.fillRect(x+side*3,y+2,1,2);
     }
     if(action==='clean'){const swing=Math.sin(seconds*7+hash(a.id)%5)*2;polygon(ctx,[{x:p.x+4,y:p.y-16},{x:p.x+5,y:p.y-16},{x:p.x+10+swing,y:p.y+2},{x:p.x+9+swing,y:p.y+2}],'#b69061');ctx.fillStyle='#c7b27e';ctx.fillRect(Math.round(p.x+6+swing),Math.round(p.y+2),7,2);ctx.fillStyle='#857150';for(let i=0;i<3;i++)ctx.fillRect(Math.round(p.x+6+swing+i*2),Math.round(p.y+4),1,2);}
+    if(state.owner===1&&(a.ffDiscomfort||a.ffIntervening)){
+      ctx.fillStyle=a.ffIntervening?'#a8d9dd':'#f5ce8c';ctx.fillRect(p.x,p.y-51,2,4);ctx.fillRect(p.x,p.y-45,2,2);
+    }
     if((a.id==='assisted-guest'||role==='assisted')&&state.floor?.guestActive){ctx.fillStyle='#f4c86e';ctx.fillRect(Math.round(p.x),Math.round(p.y-48),2,5);ctx.fillRect(Math.round(p.x),Math.round(p.y-41),2,2);}
   }
   function inspectorFrame(actor){

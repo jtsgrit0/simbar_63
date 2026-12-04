@@ -200,3 +200,130 @@ export function tickChairDance(state,actors,dt){
   return '';
 }
 
+
+const ffPhases=new Set(['look','approach','bother','intervene','exit','return','done']);
+const ffWomen=new Set([6,10,37,38,51,59,68,74,86,92]);
+const ffBusy=(a,orders)=>!a||a.visible===false||a.role!=='guest'||a.seat||a.seatId||
+  a.drunkIncident||a.ffIncident||a.moving||a._partner||a.audienceArrival||a.festivalAction||
+  a.festivalLead||a.festivalSupport||a.festivalFormation||orders.some(o=>o.id===a.id);
+export function ffIncidentTime(owner,day,session,seed,lastDay=0){
+  if(owner!==1||day<3||lastDay>0&&day-lastDay<4)return null;
+  const roll=chairMix(seed^Math.imul(day,0xc2b2ae35)^Math.imul(session,0x27d4eb2d)^0x46464452);
+  return roll%100<14?43+((roll>>>8)%59):null;
+}
+export function sanitizeFFIncident(raw,session){
+  if(!raw||!ffPhases.has(raw.phase)||!Array.isArray(raw.targets))return null;
+  const state=sanitizeChairDance({...raw,phase:raw.phase==='done'?'done':'exit'},session);
+  const targets=[...new Set(raw.targets.filter(id=>customerId(id)&&id!==raw.id))].slice(0,2);
+  if(!state||targets.length!==2)return null;
+  return {...state,phase:raw.phase,targets,contact:finite(raw.contact,0,0,2),index:Math.trunc(finite(raw.index,0,0,1))};
+}
+function ffActorPose(state,a){
+  a.ffIncident=state.phase;a.ffIncidentAge=state.elapsed;
+  a.drunkIncident=['return','done'].includes(state.phase)?'gone':'ff';
+  if(['return','done'].includes(state.phase)){a.visible=false;a.moving=false;}
+}
+export function createFFIncident(actors,orders,session){
+  const women=actors.filter(a=>customerId(a.id)&&ffWomen.has(a.appearanceId)&&!ffBusy(a,orders)&&walkable(a,false,false,a.layout));
+  const actorsInAisle=actors.filter(a=>customerId(a.id)&&!ffWomen.has(a.appearanceId)&&!ffBusy(a,orders)&&walkable(a,false,false,a.layout))
+    .sort((a,b)=>Math.hypot(a.x-2,a.z+1)-Math.hypot(b.x-2,b.z+1)||a.id.localeCompare(b.id));
+  for(const a of actorsInAisle){
+    const near=women.filter(w=>distance(w,a)>.85&&distance(w,a)<4.6)
+      .sort((x,y)=>distance(x,a)-distance(y,a)||x.id.localeCompare(y.id));
+    if(near.length<2)continue;
+    clearPerformance(a);a.action='listen';
+    const state={session,id:a.id,phase:'look',elapsed:0,targets:[near[0].id,near[1].id],index:0,
+      x:a.x,z:a.z,y:0,egress:[],egressAt:0};
+    ffActorPose(state,a);return state;
+  }
+  return null;
+}
+export function restoreFFIncident(state,actors){
+  if(!state)return;
+  const a=find(actors,state.id);
+  if(!a){state.phase='done';return;}
+  a.x=state.x;a.z=state.z;a.y=0;
+  clearPerformance(a);ffActorPose(state,a);
+  if(['look','bother','intervene'].includes(state.phase))a.action='listen';
+}
+function ffAdvance(state,phase,a){
+  state.phase=phase;state.elapsed=0;state.contact=0;
+  if(a){a._path=[];a._pathAt=0;a.moving=false;a._ffRetry=0;}
+}
+function ffFace(a,b){
+  a.facing=Math.atan2(b.x-a.x,b.z-a.z);a.moving=false;a.action='listen';
+}
+function ffWalkNear(a,b,actors,dt,speed,radius){
+  a._ffRetry=Math.max(0,(a._ffRetry||0)-dt);
+  if(!a._ffRetry){
+    const isStaff=a.role==='server',goals=[];
+    for(let i=0;i<12;i++){
+      const theta=i*Math.PI/6,goal={x:b.x+Math.cos(theta)*radius,z:b.z+Math.sin(theta)*radius};
+      if(walkable(goal,isStaff,false,a.layout)&&actors.every(o=>o===a||o.visible===false||o.role==='band'||distance(o,goal)>.39))goals.push(goal);
+    }
+    goals.sort((x,y)=>distance(x,a)-distance(y,a));
+    const people=actors.filter(o=>o!==a&&o.visible!==false&&o.role!=='band');
+    const goal=goals.find(g=>pathfind(a,g,{staff:isStaff,people,layout:a.layout}).length)||goals[0];
+    if(goal)setCrowdRoute(a,goal,actors,false);
+    a._ffRetry=.55;
+  }
+  a.action='walk';move(a,dt,speed,actors);
+}
+export function tickFFIncident(state,actors,dt){
+  if(!state||state.phase==='done')return '';
+  const a=find(actors,state.id),worker=find(actors,'server');
+  if(!a){state.phase='done';return '';}
+  const target=find(actors,state.targets[state.index]);
+  let notice='';
+  state.elapsed+=dt;
+  if(state.phase==='look'){
+    a.action='listen';a.moving=false;
+    if(state.elapsed>=2.5)ffAdvance(state,'approach',a);
+  }else if(state.phase==='approach'){
+    if(target?.visible!==false&&target&&distance(a,target)<=.94){
+      ffAdvance(state,'bother',a);ffFace(a,target);notice='bother';
+    }else if(!target||target.visible===false||state.elapsed>=5.5){
+      if(state.index===0){state.index=1;ffAdvance(state,'approach',a);}
+      else ffAdvance(state,'intervene',a);
+    }else ffWalkNear(a,target,actors,dt,1.32,.79);
+  }else if(state.phase==='bother'){
+    if(target?.visible!==false&&target){ffFace(a,target);target.ffDiscomfort=true;}
+    if(state.elapsed>=2.2||!target||target.visible===false){
+      if(target)delete target.ffDiscomfort;
+      if(state.index===0){state.index=1;ffAdvance(state,'approach',a);}
+      else ffAdvance(state,'intervene',a);
+    }
+  }else if(state.phase==='intervene'){
+    if(worker&&distance(worker,a)>.96&&state.elapsed<5.8)ffWalkNear(worker,a,actors,dt,2.2,.72);
+    else{
+      if(worker){ffFace(worker,a);ffFace(a,worker);worker.ffIntervening=true;}
+      state.contact=(state.contact||0)+dt;
+      if(state.contact>=1.25){
+        ffAdvance(state,'exit',a);prepareCustomerExit(state,a);notice='exit';
+      }
+    }
+  }else if(state.phase==='exit'){
+    a.action='walk';
+    if(worker){delete worker.ffIntervening;
+      if(distance(worker,a)>1.25)ffWalkNear(worker,a,actors,dt,2.1,1.03);
+      else ffFace(worker,a);
+    }
+    if(tickCustomerExit(state,a,actors,dt,2.05)||state.elapsed>=chairExitLimit){
+      ffAdvance(state,worker?'return':'done',a);
+      if(worker)worker._ffRetry=0;
+    }
+  }else if(state.phase==='return'){
+    const home={x:worker?.homeX,z:worker?.homeZ};
+    if(!worker||!Number.isFinite(home.x)||!Number.isFinite(home.z)||distance(worker,home)<.18||state.elapsed>=12){
+      if(worker){worker.action='idle';worker.moving=false;worker._path=[];worker._pathAt=0;}
+      ffAdvance(state,'done',a);
+    }else {
+      worker._ffRetry=Math.max(0,(worker._ffRetry||0)-dt);
+      if(!worker._ffRetry){setCrowdRoute(worker,home,actors,false);worker._ffRetry=.65;}
+      worker.action='walk';move(worker,dt,1.8,actors);
+    }
+  }
+  state.x=a.x;state.z=a.z;ffActorPose(state,a);
+  return notice;
+}
+
