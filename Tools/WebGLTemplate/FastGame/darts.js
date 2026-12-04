@@ -6,26 +6,17 @@ const p = (r,a) => [CENTER+r*Math.cos(a),CENTER+r*Math.sin(a)];
 const angle = (i) => (i*18-90)*Math.PI/180;
 const CODE = {s:'S',d:'D',t:'T'};
 const TEXT = {
-  ko:{title:'\ud3ab\uc0ac\uc6b4\uc988 \ub2e4\ud2b8 501',close:'\uacf5\uc5f0 \ubcf5\uadc0',rules:'\ub354\ube14 \uc544\uc6c3 \u00b7 \ubc14\uae65 \ubd88 25 / \uc548\ucabd \ubd88 50',you:'\ub098',opponent:'\ub2e8\uace8 \uc190\ub2d8',aim:'01  \uc870\uc900',aimHint:'\ud328\ub4dc\ub97c \uc6c0\uc9c1\uc5ec \uc0c1\ud558\uc88c\uc6b0 \uc870\uc900',throw:'02  \ub358\uc9c0\uae30',throwHint:'\uc704\ub85c \uc9e7\uac8c \ubc00\uc5b4 \ub193\uae30',desktop:'\uc2a4\ud398\uc774\uc2a4\ub85c \ub358\uc9c0\uae30',remaining:'\ub0a8\uc740 \ub2e4\ud2b8',yourTurn:'\ub0b4 \ucc28\ub840',theirTurn:'\ub2e8\uace8 \uc190\ub2d8 \ucc28\ub840',bust:'\ubc84\uc2a4\ud2b8! \ud134 \uc2dc\uc791 \uc810\uc218\ub85c \ub3cc\uc544\uac11\ub2c8\ub2e4.',miss:'\ube57\ub098\uac10',won:'\uc2b9\ub9ac!',lost:'\ub2e8\uace8 \uc190\ub2d8 \uc2b9\ub9ac',again:'\ub2e4\uc2dc \uc2dc\uc791',locked:'\uc870\uc900 \uace0\uc815',abort:'\ub358\uc9c0\uae30 \ucde8\uc18c',help:'\ubc29\ud5a5\ud0a4 \uc870\uc900 \u00b7 \uc2a4\ud398\uc774\uc2a4 \ub358\uc9c0\uae30 \u00b7 Esc \ubcf5\uadc0'},
-  en:{title:'Pet Sounds Darts 501',close:'Back to show',rules:'Double out \u00b7 outer bull 25 / inner bull 50',you:'You',opponent:'Regular',aim:'01  AIM',aimHint:'Move on the pad to aim in both axes',throw:'02  THROW',throwHint:'Push up briefly and release',desktop:'Space to throw',remaining:'Darts left',yourTurn:'Your turn',theirTurn:'Regular\u2019s turn',bust:'Bust! Back to the start of the turn.',miss:'Miss',won:'You win!',lost:'Regular wins',again:'New game',locked:'Aim locked',abort:'Throw cancelled',help:'Arrow keys aim \u00b7 Space throws \u00b7 Esc returns'}
+  ko:{title:'\ud3ab\uc0ac\uc6b4\uc988 \ub2e4\ud2b8 501',close:'\uacf5\uc5f0 \ubcf5\uadc0',rules:'\ub354\ube14 \uc544\uc6c3 \u00b7 \ubc14\uae65 \ubd88 25 / \uc548\ucabd \ubd88 50',you:'\ub098',opponent:'\ub2e8\uace8 \uc190\ub2d8',aim:'01  \uc870\uc900',aimHint:'\ud328\ub4dc\ub97c \uc6c0\uc9c1\uc5ec \uc0c1\ud558\uc88c\uc6b0 \uc870\uc900',throw:'02  \ub358\uc9c0\uae30',throwHint:'\ub204\ub978 \ucc44 \uc810\uc744 \ubcf4\uace0, \uc6d0\ud558\ub294 \uacf3\uc5d0\uc11c \ub193\uae30',desktop:'\uc2a4\ud398\uc774\uc2a4\ub97c \ub20c\ub800\ub2e4 \ub193\uae30',remaining:'\ub0a8\uc740 \ub2e4\ud2b8',yourTurn:'\ub0b4 \ucc28\ub840',theirTurn:'\ub2e8\uace8 \uc190\ub2d8 \ucc28\ub840',bust:'\ubc84\uc2a4\ud2b8! \ud134 \uc2dc\uc791 \uc810\uc218\ub85c \ub3cc\uc544\uac11\ub2c8\ub2e4.',miss:'\ube57\ub098\uac10',won:'\uc2b9\ub9ac!',lost:'\ub2e8\uace8 \uc190\ub2d8 \uc2b9\ub9ac',again:'\ub2e4\uc2dc \uc2dc\uc791',locked:'\uc6c0\uc9c1\uc774\ub294 \uc810\uc774 \ub9de\ud790 \uc704\uce58\uc608\uc694',abort:'\ub358\uc9c0\uae30 \ucde8\uc18c',help:'\ubc29\ud5a5\ud0a4 \uc870\uc900 \u00b7 \uc2a4\ud398\uc774\uc2a4 \ub358\uc9c0\uae30 \u00b7 Esc \ubcf5\uadc0'},
+  en:{title:'Pet Sounds Darts 501',close:'Back to show',rules:'Double out \u00b7 outer bull 25 / inner bull 50',you:'You',opponent:'Regular',aim:'01  AIM',aimHint:'Move on the pad to aim in both axes',throw:'02  THROW',throwHint:'Hold, then release on target',desktop:'Hold Space, then release',remaining:'Darts left',yourTurn:'Your turn',theirTurn:'Regular\u2019s turn',bust:'Bust! Back to the start of the turn.',miss:'Miss',won:'You win!',lost:'Regular wins',again:'New game',locked:'The moving dot is your landing point',abort:'Throw cancelled',help:'Arrow keys aim \u00b7 Space throws \u00b7 Esc returns'}
 };
 
-const SWEEP_MS=700,ZONE_LOW=.48,ZONE_HIGH=.52,PEAK_ERROR=84,DEFAULT_AIM=[241,150];
-const BALANCE={
- ko:{push:'\ub204\ub974\uace0 \uc788\ub2e4\uac00 \ucd08\ub85d \uad6c\uac04\uc5d0\uc11c \ub193\uae30',key:'\uc2a4\ud398\uc774\uc2a4\ub97c \ub20c\ub800\ub2e4 \ub193\uae30',above:'\uc870\uc900\uc810\ubcf4\ub2e4 \uc704',below:'\uc870\uc900\uc810\ubcf4\ub2e4 \uc544\ub798',clean:'\uc815\ud655\ud55c \ud0c0\uc774\ubc0d'},
- en:{push:'Hold, then release in the green zone',key:'Hold Space, then release',
-     above:'Above aim',below:'Below aim',clean:'Perfect timing'}
-};
+const DEFAULT_AIM=[241,150];
 
-export function positionForHold(ms) {
-  const phase=Math.max(0,ms)/SWEEP_MS%2;
-  return phase<=1?phase:2-phase;
-}
-
-export function landingForTiming(aim,position) {
-  const marker=clamp(position,0,1);
-  const drift=marker<ZONE_LOW?(marker-ZONE_LOW)/ZONE_LOW:marker>ZONE_HIGH?(marker-ZONE_HIGH)/(1-ZONE_HIGH):0;
-  return {xy:[aim[0],aim[1]+drift*PEAK_ERROR],quality:drift===0?'clean':drift<0?'above':'below'};
+export function pointForAim(aim,ms) {
+  return [
+    clamp(aim[0]+12*Math.cos(2*Math.PI*ms/1370)*Math.cos(2*Math.PI*ms/11200),4,296),
+    clamp(aim[1]+11*Math.sin(2*Math.PI*ms/940),4,296)
+  ];
 }
 
 export function scoreDart(x,y) {
@@ -87,9 +78,11 @@ function makeBoard() {
       <circle r="4" fill="#ffde8c" stroke="#151b25" stroke-width="1.1"/>
     </g>
     <g class="sb501-cross" transform="translate(150 150)">
-      <circle r="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
-      <circle r="1.4" fill="currentColor"/>
-      <path d="M0 -12v5M0 7v5M-12 0h5M7 0h5" stroke="currentColor" stroke-width="1.5"/>
+      <circle r="19" fill="none" stroke="#171820" stroke-width="4"/>
+      <circle r="19" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    </g>
+    <g class="sb501-release-point" transform="translate(150 150)">
+      <circle r="3.2" fill="currentColor" stroke="#171820" stroke-width="1.6"/>
     </g>
     <g class="sb501-flight" style="display:none" fill="none">
       <path d="M0 0h29" stroke="#282330" stroke-width="4"/>
@@ -130,7 +123,6 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
     <div class="sb501-play">
       <div class="sb501-stage">
         <div class="sb501-board">${makeBoard()}<img class="sb501-hand" alt="" hidden></div>
-        <div class="sb501-timing" aria-hidden="true"><div class="sb501-timing-track"><i></i></div></div>
       </div>
       <div class="sb501-controls">
         <div class="sb501-aim-card"><b data-l="aim"></b><span class="sb501-hint" data-l="aimHint"></span>
@@ -150,7 +142,7 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
   const q=s=>layer.querySelector(s);
   const aimPad=q('.sb501-aim'),throwPad=q('.sb501-throw'),closeBtn=q('.sb501-close'),again=q('.sb501-again');
   const cross=q('.sb501-cross'),flier=q('.sb501-flight'),hits=q('.sb501-hits'),img=q('.sb501-hand');
-  const timing=q('.sb501-timing-track'),impact=q('.sb501-impact');
+  const point=q('.sb501-release-point'),impact=q('.sb501-impact');
   const releaseImg=releaseHandSrc?new win.Image():null;
   if (releaseImg) releaseImg.src=releaseHandSrc;
   if (handSrc) {
@@ -159,17 +151,14 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
     img.src=handSrc;
   }
   let t=TEXT.ko,match=createMatch(),target=DEFAULT_AIM.slice(),points=[],status='',openState=false,locked=null,aimDrag=null;
-  let lastSession,restoreFocus,timer=0,frame=0,anim=false,ctx=null,observer=null,hold=null,gaugeFrame=0,balance=BALANCE.ko;
+  let lastSession,restoreFocus,timer=0,frame=0,anim=false,ctx=null,observer=null,hold=null,pointFrame=0;
   function chooseLanguage() {
     const value=typeof language==='function'?language():language;
     t=value==='en'?TEXT.en:TEXT.ko;
     layer.lang=value==='en'?'en':'ko';
     for (const n of layer.querySelectorAll('[data-l]')) n.textContent=t[n.dataset.l];
-    balance=value==='en'?BALANCE.en:BALANCE.ko;
-    q('[data-l="throwHint"]').textContent=balance.push;
-    q('[data-l="desktop"]').textContent=balance.key;
     aimPad.setAttribute('aria-label',t.aimHint);
-    throwPad.setAttribute('aria-label',balance.push);
+    throwPad.setAttribute('aria-label',t.throwHint);
   }
   function paint() {
     q('.sb501-you').textContent=match.scores[0];
@@ -177,6 +166,8 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
     q('.sb501-current').textContent=match.winner===null?(match.turn?t.theirTurn:t.yourTurn):match.winner?t.lost:t.won;
     q('.sb501-count').textContent=match.winner===null?t.remaining+' '+(3-match.darts):'';
     cross.setAttribute('transform',`translate(${target[0]} ${target[1]})`);
+    if (!hold&&!anim) setReleasePoint(target);
+    point.classList.toggle('sb501-point-ready',!!hold||anim);
     aimPad.style.setProperty('--sb501-dot-x',100*target[0]/300+'%');
     aimPad.style.setProperty('--sb501-dot-y',100*target[1]/300+'%');
     layer.classList.toggle('sb501-locked',!!locked||anim);
@@ -226,39 +217,33 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
       if (openState&&match.turn===1&&!anim) launch(npcTarget(match.scores[1]),1);
     },450);
   }
-  function eventTime(event) {
-    const now=win.performance.now(),at=event.timeStamp;
-    return Number.isFinite(at)&&at>0&&at<=now+1&&now-at<60000?at:now;
+  function setReleasePoint(xy) {
+    point.setAttribute('transform',`translate(${xy[0]} ${xy[1]})`);
   }
-  function gauge(position) {
-    timing.style.setProperty('--sb501-marker',position*100+'%');
-    layer.classList.toggle('sb501-perfect',position>=ZONE_LOW&&position<=ZONE_HIGH);
+  function stopHold() {
+    if(pointFrame)win.cancelAnimationFrame(pointFrame);
+    pointFrame=0;hold=null;
   }
-  function stopGauge() {
-    if(gaugeFrame)win.cancelAnimationFrame(gaugeFrame);
-    gaugeFrame=0;hold=null;
-  }
-  function startHold(event,kind,id) {
+  function startHold(kind,id) {
     if(!openState||anim||match.turn!==0||match.winner!==null||hold||locked||aimDrag!==null)return false;
     readyAudio();
     locked=target.slice();
-    hold={kind,id,start:eventTime(event)};
+    hold={kind,id,xy:pointForAim(locked,win.performance.now())};
     impact.style.display='none';
-    gauge(0);paint();
+    setReleasePoint(hold.xy);paint();
     const tick=now=>{
       if(!hold)return;
-      gauge(positionForHold(now-hold.start));
-      gaugeFrame=win.requestAnimationFrame(tick);
+      hold.xy=pointForAim(locked,now);
+      setReleasePoint(hold.xy);
+      pointFrame=win.requestAnimationFrame(tick);
     };
-    gaugeFrame=win.requestAnimationFrame(tick);
+    pointFrame=win.requestAnimationFrame(tick);
     return true;
   }
-  function releaseAt(event) {
-    const aim=locked;
-    const position=positionForHold(eventTime(event)-hold.start);
-    stopGauge();gauge(position);
-    const result=landingForTiming(aim,position);
-    launch(result.xy,0,result.quality,aim);
+  function releaseAt() {
+    const aim=locked,xy=hold.xy;
+    stopHold();
+    launch(xy,0,aim);
   }
   function showImpact(aim,xy) {
     if(!aim)return;
@@ -268,7 +253,7 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
     dot.setAttribute('cx',xy[0]);dot.setAttribute('cy',xy[1]);
     impact.style.removeProperty('display');
   }
-  function launch(xy,actor=0,quality='',aim=null) {
+  function launch(xy,actor=0,aim=null) {
     if (!openState||anim||match.winner!==null||match.turn!==actor) return;
     locked=null;
     anim=true;
@@ -296,7 +281,6 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
       points.push({xy,shot,actor,rotation:straight});
       if (points.length>6) points.shift();
       status=registered.bust?t.bust:(shot.code==='MISS'?t.miss:shot.code+'  -'+shot.points);
-      if(quality)status+=(status?' / ':'')+balance[quality];
       showImpact(aim,xy);
       beep(shot.points>0);
       paint();
@@ -322,7 +306,7 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
   function cancelGesture(message=false) {
     if(hold) {
       const active=hold;
-      stopGauge();locked=null;gauge(0);
+      stopHold();locked=null;
       if(active.kind==='pointer'&&throwPad.hasPointerCapture?.(active.id))throwPad.releasePointerCapture(active.id);
       if(message)status=t.abort;
       paint();
@@ -334,20 +318,20 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
     }
   }
   throwPad.addEventListener('pointerdown',e=>{
-    if(e.button!==0||!startHold(e,'pointer',e.pointerId))return;
+    if(e.button!==0||!startHold('pointer',e.pointerId))return;
     throwPad.setPointerCapture?.(e.pointerId);
     e.preventDefault();
   });
   throwPad.addEventListener('pointerup',e=>{
-    if(hold?.kind==='pointer'&&hold.id===e.pointerId)releaseAt(e);
+    if(hold?.kind==='pointer'&&hold.id===e.pointerId)releaseAt();
   });
   for(const ev of ['pointercancel','lostpointercapture'])throwPad.addEventListener(ev,e=>{
     if(hold?.kind==='pointer'&&hold.id===e.pointerId)cancelGesture(true);
   });
   throwPad.addEventListener('click',e=>{
     if(e.detail!==0)return;
-    if(hold?.kind==='activation')releaseAt(e);
-    else startHold(e,'activation',null);
+    if(hold?.kind==='activation')releaseAt();
+    else startHold('activation',null);
   });
   function close() {
     if(!openState)return false;
@@ -368,7 +352,7 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
   }
   function reset() {
     match=createMatch();target=DEFAULT_AIM.slice();points=[];status='';
-    impact.style.display='none';gauge(0);paint();
+    impact.style.display='none';paint();
     aimPad.focus({preventScroll:true});
   }
   function cancelOnResize() {
@@ -380,7 +364,7 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
     chooseLanguage();
     if('sessionKey' in options&&options.sessionKey!==lastSession) {
       lastSession=options.sessionKey;match=createMatch();target=DEFAULT_AIM.slice();points=[];status='';
-      impact.style.display='none';gauge(0);
+      impact.style.display='none';
     }
     openState=true;
     layer.hidden=false;
@@ -413,7 +397,7 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
     else if(k==='Enter'&&(doc.activeElement===closeBtn||doc.activeElement===again)) doc.activeElement.click();
     else if(k===' '&&doc.activeElement===again) doc.activeElement.click();
     else if(k===' '||k==='Enter') {
-      if(!event.repeat)startHold(event,'key',k);
+      if(!event.repeat)startHold('key',k);
     }
     else if(k.startsWith('Arrow')) {
       const dx=k==='ArrowLeft'?-1:k==='ArrowRight'?1:0,dy=k==='ArrowUp'?-1:k==='ArrowDown'?1:0;
@@ -428,7 +412,7 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
   function finishKey(event) {
     if(hold?.kind!=='key'||!openState||hold.id!==event.key)return;
     event.preventDefault();
-    releaseAt(event);
+    releaseAt();
   }
   layer.addEventListener('keyup',finishKey);
   function destroy() {
