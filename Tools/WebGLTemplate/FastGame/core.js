@@ -17,7 +17,7 @@ import {ownerVenue,PETSOUNDS_STANDING_SPOTS,PET_VIP_SEATS,PETSOUNDS_DARTS_TARGET
 import {Floor,Challenges} from './floor.js';
 import {distance,walkable,reserved,setRoute,setCrowdRoute,move,FF_LAYOUT,FREEBIRD_LAYOUT} from './navigation.js';
 import {createAfterShow,sanitizeAfterShow,syncAfterShow,restoreAfterShow,ownsAfterShowActor,tickAfterShow} from './aftershow.js';
-import {createDrunkIncident,sanitizeDrunkIncident,syncDrunkIncident,restoreDrunkIncident,tickDrunkIncident} from './drunk-incident.js';
+import {createDrunkIncident,sanitizeDrunkIncident,syncDrunkIncident,restoreDrunkIncident,tickDrunkIncident,chairDanceTime,sanitizeChairDance,createChairDance,restoreChairDance,tickChairDance,ffIncidentTime,sanitizeFFIncident,createFFIncident,restoreFFIncident,tickFFIncident} from './drunk-incident.js';
 export {catalog,Booking,Floor,Challenges};
 export const POUR_START=.04,POUR_SPEED=.82,POUR_DURATION=3;
 export function pourMarkerAt(elapsed){
@@ -133,8 +133,10 @@ export class SimBarGame{
   get viewClosingActive(){return this._viewClosingActive===true&&this.closing;}
   setViewClosingActive(active){this._viewClosingActive=active===true&&this.closing;return this._viewClosingActive;}
   get staffReturnPending(){return this.closing&&this.floor.cleanupComplete&&this.crew.some((id,i)=>{const a=this.actors.find(a=>a.id===id);return a?.visible&&a.id!==this.escort?.worker&&distance(a,this._parkGoal(i))>.05;});}
+  get ffIncidentPending(){return this.owner===1&&!!this.floor.ffIncident&&this.floor.ffIncident.phase!=='done';}
+  get chairDancePending(){return this.owner===2&&!!this.floor.chairDance&&this.floor.chairDance.phase!=='done';}
   get drunkIncidentPending(){return!!this.floor.guestIncident&&this.floor.guestIncident.phase!=='done';}
-  get floorTasksPending(){return Floor.remaining(this.floor)>0||this.floor.guestActive||!this.guestExitFinished||this.staffReturnPending||this.inspection.active||this.drunkIncidentPending;}
+  get floorTasksPending(){return Floor.remaining(this.floor)>0||this.floor.guestActive||!this.guestExitFinished||this.staffReturnPending||this.inspection.active||this.drunkIncidentPending||this.chairDancePending||this.ffIncidentPending;}
   get afterShowPending(){return !this.journey.afterShow?.completed;}
   get farewellPending(){return this.journey.inProgress&&this.journey.floorClosing&&!!this.journey.afterShow?.completed&&!this.journey.afterShow.noticeAcknowledged&&!this.drunkIncidentPending;}
   goalTargets(){const p=this.journey.booking;return Booking.isCampaign(p)?Campaign.targets(p.campaignStage,this.journey.challenge):this.journey.challenge?[20,7,8]:[12,4,5];}
@@ -275,6 +277,8 @@ export class SimBarGame{
       restoreAfterShow(this.journey.afterShow,this.actors);
       if(this._applyOwnerLayout()){this._routeOrders();syncAfterShow(this.journey.afterShow,this.actors);}
       restoreDrunkIncident(this.floor.guestIncident,this.actors);
+      if(this.owner===2)restoreChairDance(this.floor.chairDance,this.actors);
+      if(this.owner===1)restoreFFIncident(this.floor.ffIncident,this.actors);
       Inspection.restore(this.journey.inspection,this.actors,this.owner,data.native?.actors);
       if(active.activeId==='surf'&&!restoreCrowdSurf(this,n?.surfPlan)){
         active.activeId='';active.remaining=0;active.globalRemaining=0;
@@ -313,6 +317,10 @@ export class SimBarGame{
     j.bestCombo=Math.max(j.bestCombo,j.combo);j.orders=Math.max(j.orders,j.manualPerfects);j.guideStep=int(j.guideStep,0,2);j.feverSeconds=clamp(j.feverSeconds,0,12);j.feverCharge=clamp(j.feverCharge,0,1);j.resultStars=int(j.resultStars,0,3);j.bestStars=int(j.bestStars,0,3);
     j.openingCash=finite(j.openingCash,this.state.money,0,1e9);j.resultProfit=finite(j.resultProfit,0,-1e9,1e9);j.floorMissions={...Floor.newState(),...(j.floorMissions||{})};Floor.sanitize(j.floorMissions);
     j.floorMissions.guestIncident=sanitizeDrunkIncident(j.floorMissions.guestIncident);
+    j.floorMissions.chairDance=this.owner===2&&j.inProgress?sanitizeChairDance(j.floorMissions.chairDance,j.session):null;
+    j.chairDanceLastDay=int(j.chairDanceLastDay,0,j.day);
+    j.floorMissions.ffIncident=this.owner===1&&j.inProgress?sanitizeFFIncident(j.floorMissions.ffIncident,j.session):null;
+    j.ffIncidentLastDay=int(j.ffIncidentLastDay,0,j.day);
     j.bookingCareer={...Booking.newCareer(),...(j.bookingCareer||{})};if(j.booking)j.booking={...Booking.newPlan(j.day,0),...j.booking};Booking.sanitize(j.booking,j.bookingCareer);if(j.booking?.day!==j.day)j.booking=null;
     if(!j.session||j.settledSession>0&&j.session===j.settledSession){j.inProgress=false;j.settlementPending=false;j.floorClosing=false;}
     j.musicPauseSession=int(j.musicPauseSession,0,j.session);j.musicPaused=j.musicPaused===true;j.musicPauseIntent=j.musicPauseIntent===true;
@@ -737,7 +745,7 @@ export class SimBarGame{
     else if(kind==='done')this._say('단속반이 지나갔어요. 다시 자유롭게 공연에 호응하세요!','The inspectors have left. Crowd actions are available again!',4);
   }
   _inspectionTick(dt){
-    const notices=Inspection.tick(this.journey.inspection,dt,{actors:this.actors,owner:this.owner,playing:this.playing,showElapsed:180-this.journey.secondsLeft,canEnter:!this.escort||this.escort.phase==='return',canBegin:!this.floor.guestActive&&!this.drunkIncidentPending&&!this.escort});
+    const notices=Inspection.tick(this.journey.inspection,dt,{actors:this.actors,owner:this.owner,playing:this.playing,showElapsed:180-this.journey.secondsLeft,canEnter:!this.escort||this.escort.phase==='return',canBegin:!this.floor.guestActive&&!this.drunkIncidentPending&&!this.chairDancePending&&!this.ffIncidentPending&&!this.escort});
     if(!this.inspection.freezePerformers)for(const actor of this.actors){
       if(!actor._inspectionPose)continue;
       actor.facing=actor._inspectionPose.facing;actor.y=this.playing||actor.role==='band'?actor._inspectionPose.y:0;delete actor._inspectionPose;
@@ -774,14 +782,14 @@ export class SimBarGame{
       if(!frozen)for(const o of this.orders)if(!this.pour||o.id!==this.pour.orderId)o.patience-=dt;
       if(this.orders[0]?.patience<=0&&!this.pour){const missed=this.orders.shift();this._feedbackDisappointment(missed.id,'timeout');s.fans=Math.max(0,s.fans-3);this._mistake();this._routeOrders();this._say('손님이 주문을 받지 못하고 떠났어요.','A guest left without their order.');}
     }
-    this._tickActors(dt);if(!frozen)tickDrunkIncident(this.floor.guestIncident,this.actors,dt);if(this.playing&&!frozen)this._feedbackTick(dt);if(this.closing&&!frozen)tickAfterShow(j.afterShow,this.actors,dt);
+    this._tickActors(dt);if(!frozen){tickDrunkIncident(this.floor.guestIncident,this.actors,dt);this._chairDanceTick(dt);this._ffIncidentTick(dt);}if(this.playing&&!frozen)this._feedbackTick(dt);if(this.closing&&!frozen)tickAfterShow(j.afterShow,this.actors,dt);
     if(this.closing&&this.farewellPending)this.act('farewellAck');
     if(!this.playing&&!this.closing)return;
     this._floorTick(dt);this._autosave+=dt;if(this._autosave>=3){this._autosave=0;this.save();}
   }
   _floorTick(dt){
     this._ensureReaction();const r=this.reaction,f=this.floor;
-    if(this.playing&&!this.inspection.freezePerformers){const due=Challenges.advance(r,180-this.journey.secondsLeft,true,{canSpawnGuest:!['warning','patrol','exiting'].includes(this.journey.inspection.phase)});for(let i=0;i<due.confetti;i++)this._paper(0);for(let i=0;i<due.tissue;i++)this._paper(1);if(due.guest&&!f.guestSpawned){Floor.spawnGuest(f,this.journey.day%10);this._ensureGuest();this._say('손님 안내 미션! F 키나 버튼을 빠르게 연타하세요.','Guest assistance! Rapidly tap F or the button.');}}
+    if(this.playing&&!this.inspection.freezePerformers){const due=Challenges.advance(r,180-this.journey.secondsLeft,true,{canSpawnGuest:!this.chairDancePending&&!this.ffIncidentPending&&!['warning','patrol','exiting'].includes(this.journey.inspection.phase)});for(let i=0;i<due.confetti;i++)this._paper(0);for(let i=0;i<due.tissue;i++)this._paper(1);if(due.guest&&!f.guestSpawned){Floor.spawnGuest(f,this.journey.day%10);this._ensureGuest();this._say('손님 안내 미션! F 키나 버튼을 빠르게 연타하세요.','Guest assistance! Rapidly tap F or the button.');}}
     this._ensureCleanup();this._tickFloorActors(dt);
     const timeout=Challenges.tick(r,dt,!(this.inspection.freezePerformers&&(r.activeKind===2||f.guestActive)));if(timeout.timedOut){if(f.guestActive)this._feedbackDisappointment(this.actors.find(a=>a.id==='assisted-guest')?.assistedSourceId||'assisted-guest','unsafe',.3);this._say('시간을 놓쳤어요. 잠시 뒤 다시 연타로 대응하세요!','Time ran out. A new response window will appear shortly.');if(timeout.kind===Challenges.Guest&&Floor.missGuest(f))this._startDrunkIncident();}
     if(this.closing){const ready=this.cleanupReadyWorkers,before=f.cleaned,workDt=ready?Math.min(dt,r.cleanupWorkBudget/(ready*3)):0,result=Floor.tick(f,workDt,ready,true);r.cleanupWorkBudget=Math.max(0,r.cleanupWorkBudget-(f.cleaned-before));if(r.cleanupWorkBudget<.001)r.cleanupWorkBudget=0;if(result.cleanupFinished){this.journey.score+=150;this._say('직원 청소 미션 완료!','Staff cleanup mission complete!');}}
@@ -792,6 +800,45 @@ export class SimBarGame{
     if(this.closing&&!this.floorTasksPending&&!this.afterShowPending&&!this.farewellPending)this._settleNight();
   }
   _paper(kind){this._emitPaper(kind,Floor.throw(this.floor,kind,this.playing));}
+  _ffIncidentTick(dt){
+    if(this.owner!==1)return;
+    const j=this.journey,f=this.floor;
+    if(f.ffIncident){
+      const notice=tickFFIncident(f.ffIncident,this.actors,dt);
+      if(notice==='bother')this._say('\ud55c \uc190\ub2d8\uc774 \uacc4\uc18d \ub9d0\uc744 \uac78\uc5b4 \ub2e4\ub978 \uc190\ub2d8\uc774 \ubd88\ud3b8\ud574\ud558\uace0 \uc788\uc5b4\uc694.','A guest keeps bothering another customer.',3);
+      if(notice==='exit')this._say('\uc9c1\uc6d0\uc774 \ucde8\ud55c \uc190\ub2d8\uc744 \uc81c\uc9c0\ud558\uace0 \ucd9c\uc785\uad6c\ub85c \uc548\ub0b4\ud569\ub2c8\ub2e4.','Staff intervene and escort the intoxicated guest out.',4);
+      return;
+    }
+    if(!this.playing||j.guidePending||f.guestActive||this.drunkIncidentPending||this.escort||
+      ['warning','patrol','exiting'].includes(j.inspection.phase))return;
+    const when=ffIncidentTime(this.owner,j.day,j.session,j.crowdSeed||0,j.ffIncidentLastDay);
+    const elapsed=180-j.secondsLeft;
+    if(when===null||elapsed<when||elapsed>when+12)return;
+    const event=createFFIncident(this.actors,this.orders,j.session);
+    if(!event)return;
+    f.ffIncident=event;j.ffIncidentLastDay=j.day;
+  }
+
+  _chairDanceTick(dt){
+    if(this.owner!==2)return;
+    const j=this.journey,f=this.floor;
+    if(f.chairDance){
+      if(tickChairDance(f.chairDance,this.actors,dt)==='exit'){
+        this._say('\uc9c1\uc6d0\uc774 \ucde8\ud55c \uc190\ub2d8\uc744 \uc81c\uc9c0\ud558\uace0 \ud1f4\uc7a5\uc2dc\ucf30\uc5b4\uc694.','Staff stopped the intoxicated guest and asked him to leave.',4);
+      }
+      return;
+    }
+    if(!this.playing||j.guidePending||f.guestActive||this.drunkIncidentPending||this.escort||
+      ['warning','patrol','exiting'].includes(j.inspection.phase))return;
+    const when=chairDanceTime(this.owner,j.day,j.session,j.crowdSeed||0,j.chairDanceLastDay);
+    const elapsed=180-j.secondsLeft;
+    if(when===null||elapsed<when||elapsed>when+12)return;
+    const event=createChairDance(this.actors,this.orders,j.session);
+    if(!event)return;
+    f.chairDance=event;j.chairDanceLastDay=j.day;
+    this._say('\ud30c\ub780 \ubaa8\uc790\ub97c \uc4f4 \uc190\ub2d8\uc774 \uc758\uc790\ub97c \ub4e4\uace0 \ucda4\uc744 \ucd94\uae30 \uc2dc\uc791\ud588\uc5b4\uc694.','A guest in a blue cap starts dancing with a chair.',4);
+  }
+
   _startDrunkIncident(){
     if(this.floor.guestIncident)return;
     this.floor.guestIncident=createDrunkIncident(this.actors,this.actors.find(a=>a.id==='assisted-guest'&&a.visible!==false));
@@ -1073,7 +1120,7 @@ export class SimBarGame{
   _tickActors(dt){
     for(const a of this.actors){
       if(a.id.startsWith('hired-'))a.visible=this._onDuty(+a.id.slice(-1));if(!a.visible)continue;
-      if(a.role==='inspector')continue;
+      if(a.role==='inspector'||a.id==='server'&&this.ffIncidentPending&&['intervene','exit','return'].includes(this.floor.ffIncident.phase))continue;
       if(this.inspection.freezePerformers&&(Audience.isAudience(a)||a.role==='assisted'||a.id===this.escort?.worker&&this.escort.phase!=='return')){
         if(!a._inspectionPose)a._inspectionPose={facing:a.facing,y:a.y||0};
         a.moving=false;if(a.role!=='band'){a.y=0;a.facing=Math.atan2(5.75-a.x,3.5-a.z);}continue;

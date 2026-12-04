@@ -130,3 +130,200 @@ export function tickDrunkIncident(state,actors,dt){
   if(state.participants.every(item=>item.phase==='gone'))state.phase='done';
   syncDrunkIncident(state,actors);
 }
+
+const chairDuration=7.5,chairExitLimit=30;
+const chairCenter={x:4.7,z:-2.35};
+const chairPhases=new Set(['dance','exit','done']);
+const chairMix=value=>{
+  let n=value>>>0;
+  n=Math.imul(n^(n>>>16),0x7feb352d);
+  n=Math.imul(n^(n>>>15),0x846ca68b);
+  return (n^(n>>>16))>>>0;
+};
+export function chairDanceTime(owner,day,session,seed,lastDay=0){
+  if(owner!==2||day<3||lastDay>0&&day-lastDay<4)return null;
+  const roll=chairMix(seed^Math.imul(day,0x9e3779b1)^Math.imul(session,0x85ebca6b)^0x43484149);
+  return roll%100<16?40+((roll>>>8)%62):null;
+}
+export function sanitizeChairDance(raw,session){
+  if(!raw||raw.session!==session||!chairPhases.has(raw.phase)||!customerId(raw.id))return null;
+  return {session,id:raw.id,phase:raw.phase,
+    elapsed:finite(raw.elapsed,0,0,raw.phase==='dance'?chairDuration:chairExitLimit),
+    x:finite(raw.x,chairCenter.x),z:finite(raw.z,chairCenter.z),y:0,
+    egressPrepared:raw.egressPrepared===true,standingReleased:raw.standingReleased===true,
+    egressAt:Math.trunc(finite(raw.egressAt,0,0,3)),
+    egress:Array.isArray(raw.egress)?raw.egress.slice(0,3).filter(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.z)).map(p=>({x:finite(p.x),z:finite(p.z)})):[]};
+}
+function poseChairDance(state,actor){
+  if(!actor)return;
+  actor.chairDance=state.phase;actor.chairDanceAge=state.elapsed;
+  actor.drunkIncident=state.phase==='done'?'gone':'chair';
+  if(state.phase==='done'){actor.visible=false;actor.moving=false;}
+  else if(state.phase==='dance'){actor.action='dance';actor.moving=false;actor.y=0;}
+  else actor.action='walk';
+}
+export function createChairDance(actors,orders,session){
+  const busy=new Set(orders.map(o=>o.id));
+  const chosen=actors.filter(a=>a.role==='guest'&&a.visible!==false&&customerId(a.id)&&!busy.has(a.id)&&!a.seat&&!a.seatId&&
+    !a.drunkIncident&&!a.moving&&!a._partner&&!a.festivalAction&&!a.festivalLead&&!a.festivalSupport&&!a.festivalFormation&&
+    !a.audienceArrival&&a.audienceZone!=='darts'&&distance(a,chairCenter)<2.8&&walkable(a,false,false,a.layout))
+    .sort((a,b)=>distance(a,chairCenter)-distance(b,chairCenter)||a.id.localeCompare(b.id))[0];
+  if(!chosen)return null;
+  const state={session,id:chosen.id,phase:'dance',elapsed:0,x:chosen.x,z:chosen.z,y:0,egress:[],egressAt:0};
+  clearPerformance(chosen);poseChairDance(state,chosen);return state;
+}
+export function restoreChairDance(state,actors){
+  if(!state)return;
+  const actor=find(actors,state.id);
+  if(!actor){state.phase='done';return;}
+  actor.x=state.x;actor.z=state.z;actor.y=0;
+  clearPerformance(actor);poseChairDance(state,actor);
+}
+export function tickChairDance(state,actors,dt){
+  if(!state||state.phase==='done')return '';
+  const actor=find(actors,state.id);
+  if(!actor){state.phase='done';return '';}
+  if(state.phase==='dance'){
+    state.elapsed=Math.min(chairDuration,state.elapsed+dt);
+    if(state.elapsed>=chairDuration){
+      state.phase='exit';state.elapsed=0;prepareCustomerExit(state,actor);
+      poseChairDance(state,actor);return 'exit';
+    }
+  }else {
+    state.elapsed=Math.min(chairExitLimit,state.elapsed+dt);
+    if(tickCustomerExit(state,actor,actors,dt,2.15)||state.elapsed>=chairExitLimit){
+      state.phase='done';actor._path=[];actor._pathAt=0;
+    }
+  }
+  state.x=actor.x;state.z=actor.z;
+  poseChairDance(state,actor);
+  return '';
+}
+
+
+const ffPhases=new Set(['look','approach','bother','intervene','exit','return','done']);
+const ffWomen=new Set([6,10,37,38,51,59,68,74,86,92]);
+const ffBusy=(a,orders)=>!a||a.visible===false||a.role!=='guest'||a.seat||a.seatId||
+  a.drunkIncident||a.ffIncident||a.moving||a._partner||a.audienceArrival||a.festivalAction||
+  a.festivalLead||a.festivalSupport||a.festivalFormation||orders.some(o=>o.id===a.id);
+export function ffIncidentTime(owner,day,session,seed,lastDay=0){
+  if(owner!==1||day<3||lastDay>0&&day-lastDay<4)return null;
+  const roll=chairMix(seed^Math.imul(day,0xc2b2ae35)^Math.imul(session,0x27d4eb2d)^0x46464452);
+  return roll%100<14?43+((roll>>>8)%59):null;
+}
+export function sanitizeFFIncident(raw,session){
+  if(!raw||!ffPhases.has(raw.phase)||!Array.isArray(raw.targets))return null;
+  const state=sanitizeChairDance({...raw,phase:raw.phase==='done'?'done':'exit'},session);
+  const targets=[...new Set(raw.targets.filter(id=>customerId(id)&&id!==raw.id))].slice(0,2);
+  if(!state||targets.length!==2)return null;
+  return {...state,phase:raw.phase,targets,contact:finite(raw.contact,0,0,2),index:Math.trunc(finite(raw.index,0,0,1))};
+}
+function ffActorPose(state,a){
+  a.ffIncident=state.phase;a.ffIncidentAge=state.elapsed;
+  a.drunkIncident=['return','done'].includes(state.phase)?'gone':'ff';
+  if(['return','done'].includes(state.phase)){a.visible=false;a.moving=false;}
+}
+export function createFFIncident(actors,orders,session){
+  const women=actors.filter(a=>customerId(a.id)&&ffWomen.has(a.appearanceId)&&!ffBusy(a,orders)&&walkable(a,false,false,a.layout));
+  const actorsInAisle=actors.filter(a=>customerId(a.id)&&!ffWomen.has(a.appearanceId)&&!ffBusy(a,orders)&&walkable(a,false,false,a.layout))
+    .sort((a,b)=>Math.hypot(a.x-2,a.z+1)-Math.hypot(b.x-2,b.z+1)||a.id.localeCompare(b.id));
+  for(const a of actorsInAisle){
+    const near=women.filter(w=>distance(w,a)>.85&&distance(w,a)<4.6)
+      .sort((x,y)=>distance(x,a)-distance(y,a)||x.id.localeCompare(y.id));
+    if(near.length<2)continue;
+    clearPerformance(a);a.action='listen';
+    const state={session,id:a.id,phase:'look',elapsed:0,targets:[near[0].id,near[1].id],index:0,
+      x:a.x,z:a.z,y:0,egress:[],egressAt:0};
+    ffActorPose(state,a);return state;
+  }
+  return null;
+}
+export function restoreFFIncident(state,actors){
+  if(!state)return;
+  const a=find(actors,state.id);
+  if(!a){state.phase='done';return;}
+  a.x=state.x;a.z=state.z;a.y=0;
+  clearPerformance(a);ffActorPose(state,a);
+  if(['look','bother','intervene'].includes(state.phase))a.action='listen';
+}
+function ffAdvance(state,phase,a){
+  state.phase=phase;state.elapsed=0;state.contact=0;
+  if(a){a._path=[];a._pathAt=0;a.moving=false;a._ffRetry=0;}
+}
+function ffFace(a,b){
+  a.facing=Math.atan2(b.x-a.x,b.z-a.z);a.moving=false;a.action='listen';
+}
+function ffWalkNear(a,b,actors,dt,speed,radius){
+  a._ffRetry=Math.max(0,(a._ffRetry||0)-dt);
+  if(!a._ffRetry){
+    const isStaff=a.role==='server',goals=[];
+    for(let i=0;i<12;i++){
+      const theta=i*Math.PI/6,goal={x:b.x+Math.cos(theta)*radius,z:b.z+Math.sin(theta)*radius};
+      if(walkable(goal,isStaff,false,a.layout)&&actors.every(o=>o===a||o.visible===false||o.role==='band'||distance(o,goal)>.39))goals.push(goal);
+    }
+    goals.sort((x,y)=>distance(x,a)-distance(y,a));
+    const people=actors.filter(o=>o!==a&&o.visible!==false&&o.role!=='band');
+    const goal=goals.find(g=>pathfind(a,g,{staff:isStaff,people,layout:a.layout}).length)||goals[0];
+    if(goal)setCrowdRoute(a,goal,actors,false);
+    a._ffRetry=.55;
+  }
+  a.action='walk';move(a,dt,speed,actors);
+}
+export function tickFFIncident(state,actors,dt){
+  if(!state||state.phase==='done')return '';
+  const a=find(actors,state.id),worker=find(actors,'server');
+  if(!a){state.phase='done';return '';}
+  const target=find(actors,state.targets[state.index]);
+  let notice='';
+  state.elapsed+=dt;
+  if(state.phase==='look'){
+    a.action='listen';a.moving=false;
+    if(state.elapsed>=2.5)ffAdvance(state,'approach',a);
+  }else if(state.phase==='approach'){
+    if(target?.visible!==false&&target&&distance(a,target)<=.94){
+      ffAdvance(state,'bother',a);ffFace(a,target);notice='bother';
+    }else if(!target||target.visible===false||state.elapsed>=5.5){
+      if(state.index===0){state.index=1;ffAdvance(state,'approach',a);}
+      else ffAdvance(state,'intervene',a);
+    }else ffWalkNear(a,target,actors,dt,1.32,.79);
+  }else if(state.phase==='bother'){
+    if(target?.visible!==false&&target){ffFace(a,target);target.ffDiscomfort=true;}
+    if(state.elapsed>=2.2||!target||target.visible===false){
+      if(target)delete target.ffDiscomfort;
+      if(state.index===0){state.index=1;ffAdvance(state,'approach',a);}
+      else ffAdvance(state,'intervene',a);
+    }
+  }else if(state.phase==='intervene'){
+    if(worker&&distance(worker,a)>.96&&state.elapsed<5.8)ffWalkNear(worker,a,actors,dt,2.2,.72);
+    else{
+      if(worker){ffFace(worker,a);ffFace(a,worker);worker.ffIntervening=true;}
+      state.contact=(state.contact||0)+dt;
+      if(state.contact>=1.25){
+        ffAdvance(state,'exit',a);prepareCustomerExit(state,a);notice='exit';
+      }
+    }
+  }else if(state.phase==='exit'){
+    a.action='walk';
+    if(worker){delete worker.ffIntervening;
+      if(distance(worker,a)>1.25)ffWalkNear(worker,a,actors,dt,2.1,1.03);
+      else ffFace(worker,a);
+    }
+    if(tickCustomerExit(state,a,actors,dt,2.05)||state.elapsed>=chairExitLimit){
+      ffAdvance(state,worker?'return':'done',a);
+      if(worker)worker._ffRetry=0;
+    }
+  }else if(state.phase==='return'){
+    const home={x:worker?.homeX,z:worker?.homeZ};
+    if(!worker||!Number.isFinite(home.x)||!Number.isFinite(home.z)||distance(worker,home)<.18||state.elapsed>=12){
+      if(worker){worker.action='idle';worker.moving=false;worker._path=[];worker._pathAt=0;}
+      ffAdvance(state,'done',a);
+    }else {
+      worker._ffRetry=Math.max(0,(worker._ffRetry||0)-dt);
+      if(!worker._ffRetry){setCrowdRoute(worker,home,actors,false);worker._ffRetry=.65;}
+      worker.action='walk';move(worker,dt,1.8,actors);
+    }
+  }
+  state.x=a.x;state.z=a.z;ffActorPose(state,a);
+  return notice;
+}
+
