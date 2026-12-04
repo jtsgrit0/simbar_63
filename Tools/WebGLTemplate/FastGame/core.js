@@ -887,6 +887,18 @@ export class SimBarGame{
   _applyOwnerLayout({reset=false}={}){
     const layout=layoutForOwner(this.owner);let changed=false;
     for(const a of this.actors){
+      const vip=this.owner===2&&PET_VIP_SEATS[a.seatId];
+      if(vip&&a.visible!==false&&!a.drunkIncident){
+        if(a.role==='seated'&&(a.x!==vip.x||a.z!==vip.z)){
+          this._sitPetVip(a,vip);
+          const item=this.journey.afterShow?.audience?.find(item=>item.id===a.id);
+          if(item){item.egressPrepared=false;item.egress=[];item.egressAt=0;}
+          changed=true;
+        }else if(a.action==='to-vip'&&(a.targetX!==vip.x||a.targetZ!==vip.z)){
+          a.targetX=vip.x;a.targetZ=vip.z;a._path=[];a._pathAt=0;
+          a._vipRouteRetry=0;changed=true;
+        }
+      }
       const standing=this.owner===2&&PETSOUNDS_STANDING_SPOTS.find(spot=>spot.id===a.id);
       if(standing){
         const seated=a.role==='seated',homeChanged=a.homeX!==standing.x||a.homeZ!==standing.z;
