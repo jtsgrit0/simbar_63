@@ -65,3 +65,19 @@ export function drawWholePatron(ctx,art,f){
   ctx.restore();
   return true;
 }
+
+// Per-model corrections measured against the matching standing sprite.
+const vipPatronFit=Object.freeze({"2":[1,1.03],"11":[1.06,1.12],"16":[1.08,1.19],"18":[1.08,1.16],"19":[1.13,1.16],"33":[1.13,1.16],"45":[1,1.04],"47":[1,1.09],"81":[1.05,1],"87":[1.05,1.05],"90":[1.05,1.05],"93":[1.05,1.05],"99":[1.05,1]});
+
+export function drawVipSeatedPatron(ctx,art,frame,appearance){
+  const rate=vipPatronFit[appearance]?.[frame.row===3?1:0]||1;
+  if(rate===1||frame.sheet!==0||!['sit','seatedReaction'].includes(frame.clip))return drawWholePatron(ctx,art,frame);
+  const x=art.offsetX+frame.col*64,y=art.offsetY+frame.row*64,dim=patronDrawSize;
+  const split=44,scale=Math.min(1.24,1+(rate-1)*1.5),width=Math.min(1.20,1+(rate-1)*1.25);
+  const hips=-49+Math.round(split*dim/64),upper=Math.round(split*dim/64*scale),w=Math.round(width*dim);
+  ctx.save();if(frame.flip)ctx.scale(-1,1);
+  // The seated legs keep their original pixels and floor anchor.
+  ctx.drawImage(art.image,x,y+split,64,64-split,-26,hips,dim,dim-(hips+49));
+  ctx.drawImage(art.image,x,y,64,split,-Math.round(w/2),hips-upper,w,upper);
+  ctx.restore();return true;
+}
