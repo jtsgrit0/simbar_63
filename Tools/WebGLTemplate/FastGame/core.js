@@ -410,16 +410,16 @@ export class SimBarGame{
         const lineup=sanitizeShowcase(p.showcaseLineup);
         const selection=normalizeShowcaseSelection(lineup,p.showcaseSelection);
         if((p.showcaseLineup?.length||p.useLineupDefaults===true)&&(!selection||p.showcaseLineup?.length!==lineup.length))return this._done(false,'unavailable');
-        const introLineup=!!selection&&this.owner===2&&j.day<=3;
-        const useBasicDefaults=!!selection&&(introLineup||(!Booking.isPetSoundsEncore(j.booking,this.owner,j.completedNights)&&!Booking.isPetSoundsLater(j.booking,this.owner)));
-        if(selection&&!j.booking.locked)j.booking.ticketTier=1;
-        if(useBasicDefaults&&!this.metrics().canLaunch){
+        if(selection){
           const plan=clone(j.booking);
+          plan.ticketTier=1;
+          // Legacy choices are not part of a manually selected showcase.
+          for(const key of ['soundcheckMinutes','entranceMusicChoice','secondSetIntro','encoreChoice'])delete plan[key];
           if(Booking.isCampaign(plan)){
             const options=Booking.campaignOptions(plan);
             const available=id=>options.some(option=>option.id===id&&!option.locked);
             const preferred=['freewill','july','double'][j.day-1];
-            const show=[plan.showId,preferred,'freewill',...options.map(option=>option.id)].find(available);
+            const show=[j.day<=3?plan.showId:null,preferred,'freewill',...options.map(option=>option.id)].find(available);
             if(!show||!Booking.selectShow(plan,show).success)return this._done(false,'desk_incomplete');
           }else if(Booking.isDesk(plan)){
             if(!Booking.deskSelect(plan,true).success)return this._done(false,'desk_incomplete');
@@ -431,22 +431,11 @@ export class SimBarGame{
           }else Booking.lock(plan);
           j.booking=plan;lockedUsingDefaults=true;
         }
-        if(p.useLineupDefaults===true&&Booking.isPetSoundsLater(j.booking,this.owner)&&!this.metrics().canLaunch){
-          const plan=clone(j.booking),options=Booking.campaignOptions(plan);
-          const show=plan.showId||options.find(option=>!option.locked)?.id;
-          if(!show||!options.some(option=>option.id===show&&!option.locked))return this._done(false,'desk_incomplete');
-          if(!Booking.selectShow(plan,show).success)return this._done(false,'desk_incomplete');
-          const choice=Encore.effect(plan)?plan.encoreChoice:0;
-          if(!Booking.setEncoreChoice(plan,choice).success)return this._done(false,'desk_incomplete');
-          const locked=Booking.lockDesk(plan,j.bookingCareer);
-          if(!locked.success)return this._done(false,locked.code);
-          j.booking=plan;lockedUsingDefaults=true;
-        }
-        if(!introLineup&&Booking.isPetSoundsJulyPilot(j.booking,this.owner,j.completedNights)&&!j.booking.entranceMusicChoice)return this._done(false,'desk_incomplete');
-        if(!introLineup&&Booking.isPetSoundsDoublePilot(j.booking,this.owner,j.completedNights)&&!j.booking.secondSetIntro)return this._done(false,'desk_incomplete');
-        if((Booking.isPetSoundsEncore(j.booking,this.owner,j.completedNights)||Booking.isPetSoundsLater(j.booking,this.owner))&&!Encore.effect(j.booking))return this._done(false,'desk_incomplete');
+        if(!selection&&Booking.isPetSoundsJulyPilot(j.booking,this.owner,j.completedNights)&&!j.booking.entranceMusicChoice)return this._done(false,'desk_incomplete');
+        if(!selection&&Booking.isPetSoundsDoublePilot(j.booking,this.owner,j.completedNights)&&!j.booking.secondSetIntro)return this._done(false,'desk_incomplete');
+        if(!selection&&(Booking.isPetSoundsEncore(j.booking,this.owner,j.completedNights)||Booking.isPetSoundsLater(j.booking,this.owner))&&!Encore.effect(j.booking))return this._done(false,'desk_incomplete');
         if(!lockedUsingDefaults){if(Booking.isDesk(j.booking)){r=Booking.lockDesk(j.booking,j.bookingCareer);if(!r.success)return this._done(false,r.code);}else Booking.lock(j.booking);}
-        if(LaterDesk.enabled(j.booking)&&this.owner===2)j.petDeskHistory=LaterDesk.consume(j.booking,j.petDeskHistory);
+        if(!selection&&LaterDesk.enabled(j.booking)&&this.owner===2)j.petDeskHistory=LaterDesk.consume(j.booking,j.petDeskHistory);
         j.showcaseLineup=lineup;j.showcaseSelection=selection;
         this._newNight();break;
       }
@@ -522,7 +511,7 @@ export class SimBarGame{
     j.feedback=SpectatorFeedback.create({session:j.session,owner:this.owner});
     j.inspection=Inspection.create({session:j.session,day:j.day,owner:this.owner,seed:scheduleSeed===undefined?this._seed:mixScheduleSeed(scheduleSeed,this.owner,j.day,j.session,0x70617472),eventPlan});
     if(Booking.isCampaign(j.booking)){const tracks=this.metrics().allowedTracks;if(j.booking.showId==='double'||!tracks.includes(this.state.playlist))this.state.playlist=tracks[0]??0;}
-    this.orders=[];this._buildActors();this._fillPetVipSeats(true);this._refreshFeedback();this.crew=[];this.escort=null;this.effects=[];this.pour=null;this._seedOrders(Encore.effect(j.booking)?.item,LaterDesk.enabled(j.booking));this._requestTimer=3*(j.challenge?.72:1.18)*this.metrics().orderIntervalMultiplier;
+    this.orders=[];this._buildActors();this._fillPetVipSeats(true);this._refreshFeedback();this.crew=[];this.escort=null;this.effects=[];this.pour=null;this._seedOrders(j.showcaseLineup?.length?undefined:Encore.effect(j.booking)?.item,!j.showcaseLineup?.length&&LaterDesk.enabled(j.booking));this._requestTimer=3*(j.challenge?.72:1.18)*this.metrics().orderIntervalMultiplier;
     this.phase=j.guidePending?'guide':'playing';this.paused=j.guidePending;this.pauseReason=this.paused?'guide':'';this._say('영업 시작! 주문과 공연을 멋지게 운영해 보세요.','The show is open! Serve guests and keep the crowd glowing.');
   }
   _ensureReaction(scheduleSeed,eventPlan=null){if(!this.floor.reaction){const gameplaySeed=Math.floor(this._random()*0x7fffffff)||1;this.floor.reaction=Challenges.newState(scheduleSeed??gameplaySeed,180-this.journey.secondsLeft,eventPlan);}}
@@ -887,6 +876,18 @@ export class SimBarGame{
   _applyOwnerLayout({reset=false}={}){
     const layout=layoutForOwner(this.owner);let changed=false;
     for(const a of this.actors){
+      const vip=this.owner===2&&PET_VIP_SEATS[a.seatId];
+      if(vip&&a.visible!==false&&!a.drunkIncident){
+        if(a.role==='seated'&&(a.x!==vip.x||a.z!==vip.z)){
+          this._sitPetVip(a,vip);
+          const item=this.journey.afterShow?.audience?.find(item=>item.id===a.id);
+          if(item){item.egressPrepared=false;item.egress=[];item.egressAt=0;}
+          changed=true;
+        }else if(a.action==='to-vip'&&(a.targetX!==vip.x||a.targetZ!==vip.z)){
+          a.targetX=vip.x;a.targetZ=vip.z;a._path=[];a._pathAt=0;
+          a._vipRouteRetry=0;changed=true;
+        }
+      }
       const standing=this.owner===2&&PETSOUNDS_STANDING_SPOTS.find(spot=>spot.id===a.id);
       if(standing){
         const seated=a.role==='seated',homeChanged=a.homeX!==standing.x||a.homeZ!==standing.z;

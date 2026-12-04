@@ -50,6 +50,6 @@ export const AUDIENCE_VENUES=Object.freeze([
 ]);
 
 export const PET_VIP_SEATS=Object.freeze({
-  'pet-vip-0':Object.freeze({x:-8.55,z:-7.25,feet:Object.freeze([108,376]),depth:391,direction:'BR'}),
-  'pet-vip-1':Object.freeze({x:-5.152,z:-7.128,feet:Object.freeze([217,396]),depth:392,direction:'BL'})
+  'pet-vip-0':Object.freeze({x:-3.892,z:-7.073,feet:Object.freeze([255,406]),depth:431,direction:'FR'}),
+  'pet-vip-1':Object.freeze({x:.206,z:-6.61,feet:Object.freeze([381,433]),depth:434,direction:'BL'})
 });
