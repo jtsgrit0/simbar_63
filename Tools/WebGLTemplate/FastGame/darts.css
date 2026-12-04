@@ -24,9 +24,9 @@
   width:min(100%,780px);
   height:min(100%,600px);
   padding:clamp(7px,1.8vmin,17px);
-  border:1px solid #70817d;
+  border:1px solid #775b70;
   border-radius:clamp(9px,2vmin,18px);
-  background:#171e29;
+  background:#1d1622;
   box-shadow:0 10px 32px #0d131f;
   min-height:0;
   min-width:0;
@@ -116,15 +116,17 @@
   min-width:0;
   min-height:0;
   overflow:hidden;
-  background:#121822;
+  background:#241820 url("./art/darts/petsounds-darts-room.webp") center / 100% 100% no-repeat;
+  border:1px solid #4c3545;
   border-radius:8px;
 }
 .sb501 .sb501-board-svg {
   position:absolute;
-  inset:0;
+  inset:17% auto auto 50%;
   display:block;
-  height:100%;
-  width:100%;
+  height:68%;
+  width:62%;
+  transform:translateX(-50%);
   overflow:visible;
 }
 .sb501 .sb501-cross { color:var(--sb501-mint); }
@@ -136,7 +138,7 @@
   width:min(29%,122px);
   height:auto;
   right:0;
-  bottom:-14%;
+  bottom:-8%;
   image-rendering:pixelated;
   transform:translate(0,var(--sb501-push,0px));
 }
