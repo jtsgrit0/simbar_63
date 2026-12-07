@@ -18,6 +18,7 @@ function show(owner,seed){
   game.journey.crowdSeed=seed;
   game._buildActors();
   game.journey.orders=[];
+  game.journey.festival.unlockMask=255;
   return game;
 }
 

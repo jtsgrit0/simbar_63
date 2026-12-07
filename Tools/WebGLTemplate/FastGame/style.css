@@ -959,3 +959,7 @@
   }
   .fast-game .venue-ui .petsounds-darts-entry svg {width:19px;height:19px;}
 }
+
+.fast-game .action-bgm-settings{display:flex;align-items:center;justify-content:center;gap:.65em;margin:.5em auto;color:#d9e7ee;font-size:clamp(12px,2.4vh,18px)}
+.fast-game .action-bgm-settings select{background:#263345;color:#fff;padding:.22em .55em;border:1px solid #596d83;border-radius:4px}
+.fast-game .festival-actions .is-locked small{color:#ffcf7a}

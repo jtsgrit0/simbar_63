@@ -49,6 +49,7 @@ for(const owner of [0,1,2])for(const crowdSeed of [1,3,6,8,11]){
   game.act('selectShow',{showId:'freewill'});game.act('deskWork',{task:0});game.act('deskWork',{task:1});
   assert(game.act('launch').success);
   game.journey.crowdSeed=crowdSeed;game._buildActors();game.orders=[];
+  game.journey.festival.unlockMask=255;
   assert(game.act('festival',{id:'surf'}).success);
   const lead=game.actors.find(a=>a.festivalLead);
   assert(lead,'No surf team formed on a spread layout');

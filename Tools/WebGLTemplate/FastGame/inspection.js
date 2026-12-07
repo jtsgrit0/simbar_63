@@ -4,6 +4,7 @@ import {distance,walkable,setCrowdRoute,move,FREEBIRD_LAYOUT,FF_LAYOUT} from './
 // outside the authored standing crowd, and never occupy an audience slot.
 const ENTRY=Object.freeze({x:8.7,z:-5.4});
 const POSTS=Object.freeze([-3,-3.8,-4.6].map(z=>Object.freeze({x:8.7,z})));
+const MAX_VISIBLE_PATROL=24,MAX_PATROL=28;
 const PHASES=new Set(['scheduled','warning','patrol','exiting','done']);
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,Number.isFinite(+n)?+n:a));
 const hash=text=>{let n=2166136261;for(const c of text)n=Math.imul(n^c.charCodeAt(0),16777619)>>>0;return n;};
@@ -28,6 +29,14 @@ function watchPosts(actors,owner){
     chosen.push(p);if(chosen.length===3)return chosen.sort((a,b)=>distance(b,ENTRY)-distance(a,ENTRY));
   }
   return POSTS.map(p=>({...p}));
+}
+function finishPatrol(state,actors){
+  state.phase='done';state.holdRemaining=0;
+  for(const a of state.officers){
+    a.status='left';a.visible=false;a.moving=false;
+    a._path=[];a._pathAt=0;
+  }
+  for(let i=actors.length-1;i>=0;i--)if(actors[i].role==='inspector')actors.splice(i,1);
 }
 
 export const Inspection=Object.freeze({
@@ -141,8 +150,11 @@ export const Inspection=Object.freeze({
         state.holdRemaining=Math.max(0,state.holdRemaining-dt);if(!state.holdRemaining)this.requestExit(state,actors);
       }
       this.sync(state,actors);
-      if(state.phase==='exiting'&&officers.every(a=>a.status==='left')){
-        state.phase='done';for(let i=actors.length-1;i>=0;i--)if(actors[i].role==='inspector')actors.splice(i,1);notices.push('done');
+      const leftNormally=state.phase==='exiting'&&officers.every(a=>a.status==='left');
+      // A crowded observation post or shared exit can make routes impossible.
+      // Keep normal walking, but do not freeze the audience for the whole show.
+      if(leftNormally||state.patrolElapsed+1e-8>=MAX_PATROL||state.frozenSeconds+dt+1e-8>=MAX_VISIBLE_PATROL){
+        finishPatrol(state,actors);notices.push('done');
       }
     }
     const isPresent=this.present(state,actors);

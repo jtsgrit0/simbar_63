@@ -23,7 +23,13 @@ class NativeDeliveryTests(unittest.TestCase):
             (self.source / name).write_text("export const fixture = 1;", encoding="utf-8")
         for name in ("style.css", "font.woff2", "OFL.txt"):
             (self.source / name).write_bytes(b"fixture")
+        for name in native.ACTION_BGM:
+            target = self.source / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b"action instrumental fixture")
+        (self.source / "mobile-landscape.html").write_text("mobile shell")
         (self.source / "art").mkdir()
+        (self.source / "art/audience").mkdir()
         for name in native.ESSENTIAL_IMAGES:
             (self.source / "art" / name).write_bytes(b"image fixture")
         for name in native.DEFERRED_IMAGES:
@@ -33,6 +39,8 @@ class NativeDeliveryTests(unittest.TestCase):
         (self.source / "art/sprites.png").write_bytes(b"legacy sprite fixture")
         for name in native.ESSENTIAL_METADATA:
             (self.source / "art" / name).write_text("{}")
+        (self.source / "art/audience/whole-models.json").write_text('{"pages":["whole-patrons-0.png"]}')
+        (self.source / "art/audience/whole-patrons-0.png").write_bytes(b"patron atlas fixture")
         (self.source / "art/icons").mkdir()
         for name in native.ICONS:
             (self.source / "art/icons" / (name + ".png")).write_bytes(b"icon fixture")
@@ -55,6 +63,11 @@ class NativeDeliveryTests(unittest.TestCase):
         self.assertNotIn("__SIMBAR_", index)
         self.assertIn("FastGame/" + manifest["version"] + "/boot.js", index)
         self.assertIn('as="image"', index)
+
+    def test_action_music_is_complete_and_other_mp3_is_not_packaged(self):
+        (self.source / "not-for-publishing.mp3").write_bytes(b"private source")
+        paths = {row["path"] for row in self.package()["files"]}
+        self.assertEqual({name for name in paths if name.endswith(".mp3")}, native.ACTION_BGM)
 
     def test_payload_change_versions_all_module_urls(self):
         first = self.package()

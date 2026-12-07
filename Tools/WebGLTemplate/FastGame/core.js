@@ -527,6 +527,9 @@ export class SimBarGame{
   _festivalEligible(actor,id){return ['guest','seated'].includes(actor.role)&&actor.visible!==false&&!actor.drunkIncident&&!actor.moving&&
     !['queue','return','arrive','to-stage','to-vip','exit','escorted'].includes(actor.action)&&
     (id!=='skank'||actor.role==='guest'&&!actor.seat&&!actor.waitingSeat);}
+  festivalUnlock(id){
+    return Festival.unlock(this.journey.festival,id,this.state.performance,180-this.journey.secondsLeft);
+  }
   // The HUD and action execution use the same physical participation test.
   // Playback, active-phase, cooldown and inspection remain separate guards.
   canFestivalParticipate(id){
@@ -546,11 +549,14 @@ export class SimBarGame{
     if(!selected)return{success:false,code:'invalid_festival_action'};
     if((formationAction(id)||id==='surf')&&this.journey.secondsLeft<selected.duration+.25)return{success:false,code:'unavailable'};
     if(state.remaining>0||state.globalRemaining>0||state.cooldowns[id]>0)return{success:false,code:'festival_cooldown'};
+    const unlock=this.festivalUnlock(id);
+    if(!unlock.unlocked)return{success:false,code:'festival_locked',...unlock};
+    if(!eligible.length)return{success:false,code:'unavailable'};
     const plan=formationAction(id)?planFormation(this,id,eligible):null;
     const surf=id==='surf'?planCrowdSurf(this,eligible):null;
-    if(formationAction(id)&&!plan||id==='surf'&&!surf.length
-      ||(id==='skank'||id==='flash')&&!eligible.length)return{success:false,code:'unavailable'};
+    if(formationAction(id)&&!plan||id==='surf'&&!surf.length)return{success:false,code:'unavailable'};
     const result=Festival.begin(state,id);if(!result.success)return result;
+    Festival.earnUnlocks(state,this.state.performance,180-this.journey.secondsLeft);
     state.venueOwner=this.owner;
     const definition=result.action,s=this.state,response=Festival.response(s.satisfaction,s.performance);
     state.arrivalCredit=Math.min(1,state.arrivalCredit+.6*response);
@@ -598,6 +604,7 @@ export class SimBarGame{
     this._spectatorScores=SpectatorFeedback.scores(j.feedback,{actors:this.actors,capacity:Audience.capacity(this.owner)});
     this.state.satisfaction=clamp(this._spectatorScores.satisfaction,0,1);
     this.state.performance=clamp(this._spectatorScores.performance,0,1);
+    if(j.inProgress&&!j.floorClosing&&j.secondsLeft>0)Festival.earnUnlocks(j.festival,this.state.performance,180-j.secondsLeft);
   }
   _feedbackTick(dt){
     const j=this.journey;

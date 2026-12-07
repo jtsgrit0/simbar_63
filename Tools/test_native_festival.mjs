@@ -14,6 +14,7 @@ function launch(owner=0,{showId='freewill',full=false,seed=43}={}){
   g.act('start');assert.equal(g.act('selectShow',{showId}).success,true);
   if(full){g.act('ticket',{tier:0});g.act('promote');}
   g.act('deskWork',{task:0});g.act('deskWork',{task:1});g.act('launch');while(g.phase==='guide')g.act('guide');
+  g.journey.festival.unlockMask=255;
   return g;
 }
 function serveQueue(g){const pending=g.orders.length;for(let i=0;i<pending&&g.orders.length;i++)assert.equal(g._serve(g.orders[0].item,true,.7).success,true);}
@@ -22,7 +23,7 @@ function advance(g,seconds,{actions=false}={}){
   let action=0;
   for(let t=0;t<seconds;t+=.25){
     if(actions&&g.festival.canAct){
-      const options=social.filter(id=>!g.festival.cooldowns[id]&&(!['skank','flash'].includes(id)||g.canFestivalParticipate(id)));
+      const options=social.filter(id=>!g.festival.cooldowns[id]&&g.canFestivalParticipate(id));
       if(options.length)assert.equal(g.act('festival',{id:options[action++%options.length]}).success,true);
     }
     serveQueue(g);g.tick(.25);

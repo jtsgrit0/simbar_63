@@ -13,6 +13,7 @@ function start(owner,seed,show='freewill'){
   g.act('deskWork',{task:0});g.act('deskWork',{task:1});
   assert(g.act('launch').success);
   g.journey.crowdSeed=seed;g._buildActors();
+  g.journey.festival.unlockMask=255;
   return g;
 }
 assert.equal(Festival.actions.find(x=>x.id==='slam').cooldown,40);

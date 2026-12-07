@@ -12,6 +12,8 @@ import {Audience} from './audience.js';
 import {Campaign} from './campaign.js';
 import {Encore} from './desk-encore.js';
 import {Festival} from './festival.js';
+import {createActionImpact} from './action-impact.js';
+import {createActionBgm} from './action-bgm.js';
 import {createViewMode} from './view-mode.js';
 import {createBackgroundLoop} from './background-loop.js';
 import {patronPools} from './patron-models.js';
@@ -143,6 +145,11 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   const oldCanvas=root.querySelector('#unity-canvas');if(oldCanvas)oldCanvas.remove();
   host.innerHTML='<canvas id="unity-canvas" tabindex="0" aria-label="SimBar pixel venue"></canvas><div class="venue-ui"></div><div class="reference-ui"></div><div class="css-layer"></div><section class="orientation-gate" role="dialog" aria-modal="true" aria-labelledby="orientation-title" hidden></section>';
   root.append(host);
+  const actionImpact=createActionImpact(host);
+  const actionBgmKey='SimBar.ActionBgm';
+  const actionBgmChoices=['a','b','c','off'];
+  let actionBgmVariant='a';
+  try{const saved=localStorage.getItem(actionBgmKey);if(actionBgmChoices.includes(saved))actionBgmVariant=saved;}catch{}
   const canvas=host.querySelector('canvas'),hudRoot=host.querySelector('.venue-ui'),ref=host.querySelector('.reference-ui'),css=host.querySelector('.css-layer');
   const ui={menu:null,opPage:0,mode:g.journey.challenge,floorOpen:false,wasPaused:false,liveTab:'festival',questsOpen:false,pendingService:false,petMenuOpen:false,petMenuGroup:'main'};
   const viewMode=createViewMode({host,hudRoot,cssRoot:css});
@@ -175,6 +182,18 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   let stopped=false,dirty=true,orientationBlocked=false,lastKey='',previousPhase=g.phase;
   const playStats=new PlayStats({...playStatsConfig,onchange:()=>{dirty=true;}});
   const music=new MusicPlayer({getIndex:()=>g.state.playlist,getPaused:()=>g.journey.musicPaused,tracks:catalog.playlists,baseURL:new URL('.',document.baseURI),onchange:()=>{dirty=true;},onplaystart:event=>playStats.start(event),onqualified:event=>playStats.qualify(event),onended:index=>{if(!orientationBlocked&&!g.journey.musicPaused&&['playing','closing','guide','results'].includes(g.phase)&&g.state.playlist===index)stepMusic(1);}});
+  let actionBgmDucking=false,actionPresentationLive=false;
+  const actionBgm=createActionBgm({onDuck:active=>{actionBgmDucking=active;syncActionMix();}});
+  function syncActionMix(){
+    const audio=music.audio,volume=actionBgmDucking?.045:.14;
+    if(audio&&audio.volume!==volume)audio.volume=volume;
+  }
+  function clearActionPresentation(){
+    if(!actionPresentationLive)return;
+    actionPresentationLive=false;
+    actionImpact.clear();
+    actionBgm.stop();
+  }
   const albumArt=new AlbumArtLoader({baseURL:base,covers:assets.albumCovers});let requestedAlbumIndex=-1;
   const requestAlbum=(force=false)=>{const index=g.state.playlist;if(!music.awake||(!force&&index===requestedAlbumIndex))return;requestedAlbumIndex=index;albumArt.ensure(index);};
   const syncOrientation=(box=host.getBoundingClientRect())=>{orientationBlocked=box.height>box.width;host.dataset.orientation=orientationBlocked?'portrait':'landscape';orientationGate.hidden=!orientationBlocked;if(orientationBlocked)dartsController?.cancelGesture?.();applyDartsInert();showcaseDesk.setInert(orientationBlocked);if(orientationBlocked)music.suspend();return box;};
@@ -182,7 +201,19 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   const closeMenu=(resume=true)=>{const was=ui.menu;ui.menu=null;ui.pendingService=false;ui.petMenuOpen=false;if(resume&&was&&was!=='service'&&!ui.wasPaused)g.act('resume');dirty=true;};
   // Guest orders stay live; management menus retain their pause behavior.
   const openMenu=menu=>{if(viewMode.transitioning||viewMode.viewing&&menu!=='settings')return;if(ui.menu===menu){closeMenu();return;}if(ui.menu)closeMenu();ui.wasPaused=g.paused;ui.menu=menu;ui.floorOpen=false;if(menu==='service'&&g.orders[0])announcedOrders.add(g.orders[0]);if(menu!=='service'&&(g.playing||g.closing)&&!g.paused)g.act('pause',{reason:'menu'});dirty=true;};
-  const run=(action,payload={})=>{const result=g.act(action,payload);syncPourMotion();dirty=true;return result;};
+  const run=(action,payload={})=>{
+    const result=g.act(action,payload);
+    if(action==='festival'&&result.success&&result.code==='festival_started'){
+      actionPresentationLive=true;
+      actionImpact.show(result.id,g.language);
+      if(actionBgmVariant!=='off'&&!g.journey.musicPaused){
+        actionBgm.play(result.id,{variant:actionBgmVariant,remaining:g.journey.festival.remaining,volume:.28});
+      }
+    }
+    if(['pause','lobby','next','retry','start','continue'].includes(action))clearActionPresentation();
+    if(action==='musicState'&&g.journey.musicPaused)actionBgm.stop();
+    syncPourMotion();dirty=true;return result;
+  };
   let dartsController=null,dartsPromise=null,dartsActive=false,dartsOwnsPause=false,dartsRotation=null,dartsMount=null,dartsOpenNonce=0;
   const dartsEntry=()=>hudRoot.querySelector('.petsounds-darts-entry');
   const applyDartsInert=()=>{
@@ -472,7 +503,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     return wrap(`${button('ui:settings',t('SETTINGS','\uc124\uc815'),{},'class="settings-entry"')}${title}<div class="results-rank">${rank}</div>${stars}<div class="result-goals">${goals}</div><div class="result-stats">${stats}</div>${progress}<div class="result-record">${j.resultNewRecord?t('NEW HIGH SCORE!','\ucd5c\uace0 \uc810\uc218 \uacbd\uc2e0!'):t('BEST SCORE ','\ucd5c\uace0 \uc810\uc218 ')+n('best',j.bestScore)}</div>${growth}${actions}<div class="result-saved">${t('PROGRESS SAVED / STAFF AND FACILITY INVESTMENTS ARE AVAILABLE AT YOUR DAYTIME DESK','\uc9c4\ud589 \uc0c1\ud669 \uc800\uc7a5 \uc644\ub8cc / \ub2e4\uc74c \ub0ae \uae30\ud68d\uc2e4\uc5d0\uc11c \uc9c1\uc6d0\uacfc \uc2dc\uc124\uc5d0 \ud22c\uc790\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4.')}</div>`,campaign?'campaign-results':'');
   }
   function pause(){return `<div class="screen-shade pause-shade"><section class="modal-ref pause-ref"><h1>${t('SERVICE PAUSED','일시정지')}</h1><p>${t('Return to the floor, or save this night for later.','영업을 계속하거나 저장 후 나중에 이어서 할 수 있습니다.')}</p>${button('resume',t('RETURN TO THE FLOOR','영업으로 돌아가기'))}${button('lobby',t('SAVE & LOBBY','저장 후 로비로'))}${button('ui:settings',t('SETTINGS','설정'))}</section></div>`;}
-  function settings(){return `<div class="screen-shade settings-shade"><section class="modal-ref settings-ref"><h1>${t('SETTINGS','설정')}</h1><h2>${t('LANGUAGE','언어')}</h2><div class="language-choices">${button('language','한국어',{language:'ko'},`class="${g.language==='ko'?'selected':''}"`)}${button('language','English',{language:'en'},`class="${g.language==='en'?'selected':''}"`)}</div><div class="settings-game-actions">${button('ui:fullscreen',t('FULL SCREEN','전체 화면'))}${g.playing||g.closing?button('ui:holdPause',t('PAUSE THE GAME','게임 일시 정지')):''}</div><p>${t('Changes apply immediately and are saved for next time.','언어는 즉시 적용되며 다음 실행에도 유지됩니다.')}</p>${button('ui:close',t('RETURN','돌아가기'),{},'class="close"')}</section></div>`;}
+  function settings(){return `<div class="screen-shade settings-shade"><section class="modal-ref settings-ref"><h1>${t('SETTINGS','설정')}</h1><h2>${t('LANGUAGE','언어')}</h2><div class="language-choices">${button('language','한국어',{language:'ko'},`class="${g.language==='ko'?'selected':''}"`)}${button('language','English',{language:'en'},`class="${g.language==='en'?'selected':''}"`)}</div><label class="action-bgm-settings">${t('ACTION BGM','\uc561\uc158 BGM')} <select data-action-bgm-choice>${actionBgmChoices.map(v=>`<option value="${v}"${v===actionBgmVariant?' selected':''}>${v==='off'?t('OFF','\ub044\uae30'):v.toUpperCase()}</option>`).join('')}</select></label><div class="settings-game-actions">${button('ui:fullscreen',t('FULL SCREEN','전체 화면'))}${g.playing||g.closing?button('ui:holdPause',t('PAUSE THE GAME','게임 일시 정지')):''}</div><p>${t('Changes apply immediately and are saved for next time.','언어는 즉시 적용되며 다음 실행에도 유지됩니다.')}</p>${button('ui:close',t('RETURN','돌아가기'),{},'class="close"')}</section></div>`;}
 
   function operations(){
     const s=g.state,page=ui.opPage,planning=g.phase==='planning';let body='';
@@ -600,7 +631,23 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     values.festivalOrders=`×${(1/(festival.orderMultiplier||1)).toFixed(2)}`;
     values.festivalFeedback=g.inspection?.active?t('INSPECTION · PLEASE WATCH THE SHOW QUIETLY','단속 중 · 잠시 공연을 지켜봐 주세요'):g.paused?t('PAUSED · RESUME TO RESPOND','일시정지 · 재개 후 호응을 유도하세요'):activeAction?`${name(activeAction)} · ${activeSeconds}${t('s remaining','초 남음')}`:festival.globalRemaining>0?t('CROWD RESPONDING · ','관객 반응 중 · ')+Math.ceil(festival.globalRemaining)+t('s','초'):t('PICK A MOVE','동작을 선택해 공연의 열기를 올리세요');
     values.festivalCocktails=t('Cocktail demand +','칵테일 수요 +')+Math.round((festival.cocktailBoost||0)*100)+'% · '+t('Hype ','현장 열기 ')+Math.round((festival.hype||0)*100)+'%';
-    for(const node of host.querySelectorAll('[data-festival-action]')){const id=node.dataset.festivalAction,active=festival.activeId===id,cooldown=Math.ceil(festival.cooldowns?.[id]||0),ready=festival.canAct&&(!['skank','flash','slam','train','wall','surf'].includes(id)||g.canFestivalParticipate(id));node.disabled=!g.inspection?.active&&(!ready||cooldown>0);node.classList.toggle('is-inspection',!!g.inspection?.active);node.classList.toggle('is-active',active);node.setAttribute('aria-pressed',String(active));const status=node.querySelector('[data-festival-cooldown]');if(status)status.textContent=g.inspection?.active?t('INSPECTION','단속 중'):active?t('LIVE','진행 중'):cooldown>0?cooldown+t('s','초'):!ready?t('WAIT','대기'):t('READY','준비');}
+    const ordinaryEligible=festival.canAct&&g.canFestivalParticipate('horns');
+    for(const node of host.querySelectorAll('[data-festival-action]')){
+      const id=node.dataset.festivalAction,active=festival.activeId===id,cooldown=Math.ceil(festival.cooldowns?.[id]||0);
+      const lock=g.festivalUnlock(id),eligible=ordinaryEligible&&(!['skank','slam','train','wall','surf'].includes(id)||g.canFestivalParticipate(id)),inspection=!!g.inspection?.active;
+      const neededRate=s.performance<lock.performance,neededTime=180-j.secondsLeft<lock.elapsed;
+      const rate=lock.performance*100+'%',time=clock(lock.elapsed);
+      const details=[neededRate?t('Response '+rate,'\ud638\uc751\ub3c4 '+rate):'',neededTime?t('Show '+time,'\uacf5\uc5f0 '+time):''].filter(Boolean).join(' / ');
+      node.disabled=!inspection&&(!lock.unlocked||!eligible||cooldown>0);
+      node.classList.toggle('is-inspection',inspection);node.classList.toggle('is-active',active);
+      node.classList.toggle('is-locked',!lock.unlocked);
+      node.setAttribute('aria-pressed',String(active));
+      const hint=t('Unlock: ','\ud574\uae08: ')+details;
+      node.title=!lock.unlocked&&details?hint:name(Festival.actions.find(a=>a.id===id));
+      node.setAttribute('aria-label',name(Festival.actions.find(a=>a.id===id))+(!lock.unlocked&&details?' - '+hint:''));
+      const status=node.querySelector('[data-festival-cooldown]');
+      if(status)status.textContent=inspection?t('INSPECTION','\ub2e8\uc18d \uc911'):active?t('LIVE','\uc9c4\ud589 \uc911'):!lock.unlocked?(neededRate?rate:neededTime?time:t('LOCKED','\uc7a0\uae40')):cooldown>0?cooldown+t('s','\ucd08'):!eligible?t('WAIT','\ub300\uae30'):t('READY','\uc900\ube44');
+    }
     if(g.closing){const show=j.afterShow;values.opsStatus=show?.departureStarted?t('BAND & AUDIENCE EXITING','\ubc34\ub4dc\u00b7\uad00\uac1d \ud1f4\uc7a5 \uc911')+' \u00b7 '+[...(show.members||[]),...(show.audience||[])].filter(a=>a.phase!=='gone').length+t(' remaining','\uba85'):t('THE BAND IS GREETING THE AUDIENCE','\uacf5\uc5f0 \uc778\uc0ac \ub9c8\ubb34\ub9ac \uc911');}
     values.floorDetails=[t('RANDOM STAGE EFFECTS','무작위 공연 퍼포먼스'),`${t('Confetti','꽃가루')} ${g.floor.confettiThrows} / ${t('Tissue','휴지')} ${g.floor.tissueThrows}`,'',t('EMPLOYEE CLEANUP','직원 청소'),`${t('Paper left','남은 정리량')} ${Floor.remaining(g.floor)} / ${Math.round(progress*100)}%`,`${t('Assigned','배치')} ${g.floor.cleanupWorkers} / ${t('Arrived','현장 도착')} ${g.cleanupReadyWorkers}`,'',t('COURTEOUS GUEST EXIT','정중한 손님 퇴점 안내'),g.floor.guestComplete?(g.guestExitFinished?t('Courteous exit complete.','정중한 퇴점 안내 완료'):t('An employee is accompanying the guest and returning.','직원이 손님과 동행한 뒤 복귀하고 있습니다.')):g.floor.guestActive?t('Assistance stage ','손님 안내 ')+(g.floor.guestStep+1)+'/3':t('No assistance request yet.','아직 안내 요청이 없습니다.')].join('\n');
     goals.forEach((value,i)=>values['goal'+i]=(value>=targets[i]?t('DONE','완료'):(i+1)+'.')+' '+[t('SERVE ORDERS','주문 제공'),t('MANUAL PERFECTS','직접 따르기 퍼펙트'),t('BEST COMBO','최고 콤보')][i]+` ${value}/${targets[i]}`);
@@ -679,7 +726,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   }
   function handleAction(action,p={}){if(dartsActive||action==='launch'||orientationBlocked&&action!=='ui:fullscreen')return;if((viewMode.viewing||viewMode.transitioning)&&!['ui:viewMode','ui:musicPrevious','ui:musicNext','ui:musicToggle','playlist','ui:fullscreen','ui:settings'].includes(action)&&!(ui.menu==='settings'&&['ui:close','language','ui:holdPause'].includes(action))&&!(action==='ui:liveTab'&&p.tab==='music'))return;if(action.startsWith('ui:'))uiAction(action.slice(3),p);else{if(['menuItem','prepare'].includes(action)&&ui.menu==='service')closeMenu();if(['lobby','next','retry','start','continue','resume'].includes(action))ui.menu=null;const result=run(action,p);if(action==='menuItem'&&!result.success&&result.code==='wrong_item')ui.pendingService=true;if(action==='playlist'&&allowedTracks().includes(p.index)){run('musicState',{paused:false});music.select();}}if(g.phase!=='planning')dayDeskMusic.stop();if(action!=='ui:viewMode'&&action!=='ui:darts')wakeAudio();warmRelevantPatrons();}
   const clickHandler=e=>{const b=e.target.closest('[data-action]');if(!b||!host.contains(b)||b.disabled)return;if(e.isTrusted&&b.dataset.action!=='ui:musicToggle')wakeSettlementSound();handleAction(b.dataset.action,b.dataset.action==='pourStop'?{stamp:e.timeStamp}:JSON.parse(b.dataset.payload||'{}'));if(e.isTrusted)syncDayDeskMusic(true);};
-  const changeHandler=e=>{if(orientationBlocked)return;if(e.target.matches('[data-pet-menu-group]')){if(PET_SOUNDS_MENU_GROUPS.some(group=>group.id===e.target.value)){ui.petMenuGroup=e.target.value;const list=css.querySelector('.pet-catalog-scroll');if(list)list.scrollTop=0;dirty=true;}return;}};
+  const changeHandler=e=>{if(orientationBlocked)return;if(e.target.matches('[data-action-bgm-choice]')){const value=e.target.value;if(actionBgmChoices.includes(value)){actionBgmVariant=value;try{localStorage.setItem(actionBgmKey,value);}catch{}if(value==='off')actionBgm.stop();}return;}if(e.target.matches('[data-pet-menu-group]')){if(PET_SOUNDS_MENU_GROUPS.some(group=>group.id===e.target.value)){ui.petMenuGroup=e.target.value;const list=css.querySelector('.pet-catalog-scroll');if(list)list.scrollTop=0;dirty=true;}return;}};
   const keyHandler=e=>{if(dartsActive){if(!orientationBlocked&&dartsController?.handleKey(e))return;if(!orientationBlocked&&!dartsController&&e.key==='Escape')finishDarts();return;}if(orientationBlocked||showcaseDesk.active||viewMode.transitioning)return;if(viewMode.viewing){if(ui.menu==='settings'&&e.key==='Escape'&&!e.repeat){e.preventDefault();closeMenu();}return;}if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))return;const key=e.key.toLowerCase();if(key==='enter'&&e.target.matches?.('.pour-track')){e.preventDefault();handleAction('pourStop',{stamp:e.timeStamp});return;}if(key===' '&&e.target.closest?.('[data-settlement-view] button'))return;if([' ','p','m','h','e','c','f','1','2','3','4','5','6','escape'].includes(key))e.preventDefault();if(key==='c'||key==='f')handleAction('quick',{kind:key==='c'?1:2});else if(key===' '){if(g.pour)handleAction('pourStop',{stamp:e.timeStamp});}else if(/^[1-6]$/.test(key))handleAction('menuItem',{item:+key-1});else if(key==='e')handleAction('prepare');else if(key==='m')uiAction('service',{});else if(key==='h')uiAction('floor',{});else if(key==='p'||key==='escape'){if(ui.menu){const service=ui.menu==='service';closeMenu();if(service&&key==='p')handleAction('pause');}else if(ui.floorOpen){ui.floorOpen=false;dirty=true;}else if(g.phase==='guide')handleAction('lobby');else handleAction(g.paused?'resume':'pause');}};
   function wakeAudio(){
     if(orientationBlocked||showcaseLineup().length){music.suspend();return;}
@@ -702,7 +749,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   const structure=()=>{const j=g.journey,p=j.booking,r=g.reaction;return JSON.stringify([g.phase,g.language,g.owner,g.paused,ui,j.guideStep,p?.deskVersion,p?.freewillSelected,p?.deskDoneMask,p?.showId,p?.ticketTier,p?.promotions,p?.campaignStage,p?.soundcheckMinutes,p?.entranceMusicChoice,p?.secondSetIntro,p?.encoreSeed,p?.encoreChoice,ui.menu==='service'&&!ui.petMenuOpen?petOrderManager(g)?.mood:null,j.completedNights,g.state.playlist,g.orders[0]?.id,g.orders[0]?.item,p?.venue,g.phase==='planning'?g.state.money:ui.menu==='operations'?g.state.money:0,g.state.staff,g.state.upgrades,g.state.activeEvent,g.state.wageDebt>0,!!g.pour,g.pour?.item,r?.activeKind,r?.activeStage,r?.cooldown>0,g.guestExitFinished,j.musicPaused,j.afterShow?.departureStarted,currentShowcaseBand()]);};
   // Focus changes do not pause the venue or its music. Hidden tabs use a timer
   // for the same game rules, while visible windows keep smooth canvas frames.
-  const frame=(now,dt,{hidden})=>{if(stopped)return;if(g.pour)syncPourMotion();g.setMusicPlaybackActive(music.playing);g.setViewServiceActive(viewMode.viewing&&g.playing);g.setViewClosingActive(viewMode.viewing&&g.closing);if(!orientationBlocked)g.tick(dt);warmRelevantPatrons();syncMusic();syncDayDeskMusic();if(previousPhase!==g.phase){if(dartsActive&&!g.playing){dartsController?.close();finishDarts(false);}if(g.phase==='results'&&['playing','closing','guide'].includes(previousPhase))freshSettlement=settlementKey();if(g.phase==='planning'){showcaseDesk.reset();}else showcaseDesk.close();if(!['playing','closing'].includes(g.phase)){viewMode.reset();g.setViewServiceActive(false);g.setViewClosingActive(false);viewReturnTab=null;}ui.menu=null;ui.floorOpen=false;previousPhase=g.phase;dirty=true;}maybeOrderPopup();const key=structure();if((dirty||key!==lastKey)&&!viewMode.transitioning){rebuild();lastKey=key;nextHud=0;}if(!hidden&&now>=nextHud)update();if(settlementNodes)syncSettlementMotion();if(!hidden)world.render(now,worldState());};
+  const frame=(now,dt,{hidden})=>{if(stopped)return;if(g.pour)syncPourMotion();g.setMusicPlaybackActive(music.playing);g.setViewServiceActive(viewMode.viewing&&g.playing);g.setViewClosingActive(viewMode.viewing&&g.closing);if(!orientationBlocked)g.tick(dt);if(!g.playing||g.paused||dartsActive||orientationBlocked||g.inspection.freezePerformers||!g.journey.festival.activeId)clearActionPresentation();else if(g.journey.musicPaused)actionBgm.stop();warmRelevantPatrons();syncMusic();syncActionMix();syncDayDeskMusic();if(previousPhase!==g.phase){if(dartsActive&&!g.playing){dartsController?.close();finishDarts(false);}if(g.phase==='results'&&['playing','closing','guide'].includes(previousPhase))freshSettlement=settlementKey();if(g.phase==='planning'){showcaseDesk.reset();}else showcaseDesk.close();if(!['playing','closing'].includes(g.phase)){viewMode.reset();g.setViewServiceActive(false);g.setViewClosingActive(false);viewReturnTab=null;}ui.menu=null;ui.floorOpen=false;previousPhase=g.phase;dirty=true;}maybeOrderPopup();const key=structure();if((dirty||key!==lastKey)&&!viewMode.transitioning){rebuild();lastKey=key;nextHud=0;}if(!hidden&&now>=nextHud)update();if(settlementNodes)syncSettlementMotion();if(!hidden)world.render(now,worldState());};
   const gameLoop=createBackgroundLoop({onframe:frame});
   host.addEventListener('click',clickHandler);host.addEventListener('change',changeHandler);document.addEventListener('keydown',keyHandler);const observer=new ResizeObserver(resize);observer.observe(host);g.onchange=()=>{};
   const statsResume=()=>playStats.resume(),statsVisibility=()=>{syncDayDeskMusic();if(!document.hidden)statsResume();};
@@ -712,7 +759,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   rebuild();update();world.render(0,worldState());gameLoop.start();
   // The first frame was drawn above. Animation scheduling must not block startup.
 
-  const result={g,world,canvas,albumArt,viewMode,root:host,get orientationBlocked(){return orientationBlocked;},destroy(){stopped=true;dartsController?.destroy?.();finishDarts(false);dayDeskMusic.destroy();mobileSettlement.removeEventListener('change',settlementMediaChanged);if(settlementAudio&&settlementAudio.state!=='closed')void settlementAudio.close().catch(()=>{});gameLoop.destroy();observer.disconnect();host.removeEventListener('click',clickHandler);host.removeEventListener('change',changeHandler);document.removeEventListener('keydown',keyHandler);g.setViewServiceActive(false);g.setViewClosingActive(false);viewMode.destroy();music.destroy();playStats.destroy();clearInterval(statsRefreshTimer);window.removeEventListener('online',statsResume);document.removeEventListener('visibilitychange',statsVisibility);albumArt.destroy();g.save();world.destroy?.();host.remove();}};
+  const result={g,world,canvas,albumArt,viewMode,root:host,get orientationBlocked(){return orientationBlocked;},destroy(){stopped=true;dartsController?.destroy?.();finishDarts(false);dayDeskMusic.destroy();mobileSettlement.removeEventListener('change',settlementMediaChanged);if(settlementAudio&&settlementAudio.state!=='closed')void settlementAudio.close().catch(()=>{});gameLoop.destroy();observer.disconnect();host.removeEventListener('click',clickHandler);host.removeEventListener('change',changeHandler);document.removeEventListener('keydown',keyHandler);g.setViewServiceActive(false);g.setViewClosingActive(false);viewMode.destroy();clearActionPresentation();actionImpact.destroy();music.destroy();playStats.destroy();clearInterval(statsRefreshTimer);window.removeEventListener('online',statsResume);document.removeEventListener('visibilitychange',statsVisibility);albumArt.destroy();g.save();world.destroy?.();host.remove();}};
   window.simbarGame=g;
   return result;
 }
