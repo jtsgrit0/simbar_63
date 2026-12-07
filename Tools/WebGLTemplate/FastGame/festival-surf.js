@@ -23,12 +23,13 @@ const line = (game, a, b) => {
   return true;
 };
 
-function getPlans(game, eligible, serial, limit=2, availabilityOnly=false) {
+function getPlans(game, eligible, serial, limit=2, availabilityOnly=false, leadId=null) {
   const floor = eligible.filter(a => member(a) && open(game,a));
   if(floor.length < 4) return [];
   const choices=[], early=[], bodies=game.actors.filter(o=>o.visible!==false&&o.role!=='band');
   for (let i=0;i<floor.length;i++) {
     const lead=floor[(i+serial)%floor.length];
+    if(leadId&&lead.id!==leadId)continue;
     const near=floor.filter(a=>a!==lead&&distance(a,lead)<=NEAR)
       .sort((a,b)=>distance(a,lead)-distance(b,lead)).slice(0,5);
     if(near.length<3) continue;
@@ -159,8 +160,8 @@ function claim(actor, team, serial, duration, lead=false){
   }
 }
 
-export function planCrowdSurf(game, eligible){
-  return getPlans(game,eligible,stateSerial(game)+1);
+export function planCrowdSurf(game, eligible, leadId=null){
+  return getPlans(game,eligible,stateSerial(game)+1,leadId?1:2,false,leadId);
 }
 
 export function startCrowdSurf(game, selected){

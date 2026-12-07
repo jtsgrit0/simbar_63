@@ -686,7 +686,7 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     const liftedSurfer=a.festivalLead&&a.festivalLiftReady&&finite(a.y)>.05;
     if(!seatFor(a)?.hideShadow&&(role!=='drummer'||action!=='perform'))ellipse(ctx,ground.x,ground.y+1,liftedSurfer?12:Math.round(4*(jump?.shadow||1)),liftedSurfer?2:1,liftedSurfer||jump?'#16182348':'#16182360');
     const vipSeat=state.owner===2&&role==='seated'&&!!PET_VIP_SEATS[a.seatId]&&!!seatFor(a);
-    const appearance=audienceIdentity(a,state.owner),art=assets.patronArt?.get(appearance);
+    const appearance=audienceIdentity(a,state.owner),art=state.guestVisit&&Number.isInteger(a.guestArtIndex)?assets.guestArt?.[a.guestArtIndex]:assets.patronArt?.get(appearance);
     const full=art?authoredFrame(a,pose,action,pixelFacing(a,role,action,state),active,art.sheet):null;
     const atlas=full?null:festivalAtlasFrame(a,state)||atlasFrame(a,a.festivalLead&&action==='surf'?'surfer':role,action,frame,state,frozen?0:jump?.frame??(action==='highfive'?pose.frameOverride:pose.festivalAction==='skank'?1:null),band&&action==='perform'?bandTime:pose.animationSeconds),meta=atlas?.meta||{},entry=atlas?.entry||{},size=entry.drawHeight||meta.drawHeight||40;
     const varied=!!pose.kind,bob=!band&&active?(varied?pose.bob:['dance','mosh','slam'].includes(action)?Math.round(Math.sin(seconds*5+hash(a.id)%17)*.6):0):0;
@@ -904,6 +904,14 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     drawables.sort((a,b)=>a.depth-b.depth);for(const item of drawables)item.draw();airborne();orderBubbles(state);ctx.restore();
   }
   function worldToScreen(x,z,y=0){const p=project(x,z,y);return{x:(p.x+offsetX)*cssW/width,y:(p.y+offsetY)*cssH/height};}
+  function actorToScreen(actor,lift=0){const p=actorPoint(actor,finite(actor.y));return{x:(p.x+offsetX)*cssW/width,y:(p.y-lift+offsetY)*cssH/height};}
+  function screenToWorld(x,y){
+    const zero=project(0,0),ex=project(1,0),ez=project(0,1);
+    const ax=ex.x-zero.x,ay=ex.y-zero.y,bx=ez.x-zero.x,by=ez.y-zero.y,det=ax*by-ay*bx;
+    if(!Number.isFinite(det)||Math.abs(det)<1e-9)return null;
+    const dx=x*width/cssW-offsetX-zero.x,dy=y*height/cssH-offsetY-zero.y;
+    return{x:(dx*by-dy*bx)/det,z:(ax*dy-ay*dx)/det};
+  }
   function venuePixelToScreenY(y){return (y+offsetY)*cssH/height;}
   function getVenueBounds(){const left=Math.max(0,(28+offsetX)*cssW/width),right=Math.min(cssW,(932+offsetX)*cssW/width),top=offsetY*cssH/height,bottom=(REF_H+offsetY)*cssH/height;return{left,top,right,bottom,width:right-left,height:bottom-top};}
   function renderOverview(target,state=getState()){
@@ -1058,5 +1066,5 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     });
   }
   function getInspectorPresentation(state=getState()){selectVenue(state);return(state.actors||[]).filter(a=>a.role==='inspector'&&a.visible!==false).map(a=>({id:a.id,moving:!!a.moving,...inspectorFrame(a)}));}
-  return{render,resize,destroy,worldToScreen,project,getVenueBounds,venuePixelToScreenY,renderOverview,getBandPresentation,getAudiencePresentation,getInspectorPresentation,getVenueFeaturePresentation:state=>pixelVenueFeatures(state||getState())};
+  return{render,resize,destroy,worldToScreen,actorToScreen,screenToWorld,project,getVenueBounds,venuePixelToScreenY,renderOverview,getBandPresentation,getAudiencePresentation,getInspectorPresentation,getVenueFeaturePresentation:state=>pixelVenueFeatures(state||getState())};
 }
