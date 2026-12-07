@@ -12,7 +12,6 @@ from pathlib import Path
 import re
 from urllib.parse import urlsplit
 from patron_release_pins import atlas_bytes, pin
-from prepare_native_pages import ACTION_BGM
 
 
 EXPECTED_IDS = {f"track_{n:03}" for n in range(1, 6)}
@@ -49,8 +48,8 @@ def verify_runtime_files(source,index,active,manifest,old_host):
                 or any(x in ("",".","..") for x in name.split("/")) or name in names):
             raise ValueError("Invalid or repeated runtime file path.")
         names.add(name)
-        if name.lower().endswith(".mp3") and name not in ACTION_BGM:
-            raise ValueError("Only approved action BGM MP3 files are allowed in the active runtime.")
+        if name.lower().endswith(".mp3"):
+            raise ValueError("MP3 files are not permitted in the active concert runtime.")
         version=entry.get("sourceVersion")
         if "sourceRepoCommit" in entry:
             if version is not None or len(public)>=12:
@@ -93,8 +92,6 @@ def verify_runtime_files(source,index,active,manifest,old_host):
             raise ValueError("Active runtime references the former audio host.")
         if len(data)!=entry.get("bytes") or hashlib.sha256(data).hexdigest()!=entry.get("sha256"):
             raise ValueError("Active runtime file failed integrity check.")
-    if "action-bgm.js" in names and not ACTION_BGM.issubset(names):
-        raise ValueError("The active runtime is missing an action BGM variant.")
     for asset,module,fragment in (
         ("font.woff2","style.css","url('./font.woff2')"),
         ("vendor/hls-light.js","music.js","from './vendor/hls-light.js'"),

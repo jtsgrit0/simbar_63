@@ -23,10 +23,6 @@ class NativeDeliveryTests(unittest.TestCase):
             (self.source / name).write_text("export const fixture = 1;", encoding="utf-8")
         for name in ("style.css", "font.woff2", "OFL.txt"):
             (self.source / name).write_bytes(b"fixture")
-        for name in native.ACTION_BGM:
-            target = self.source / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(b"action instrumental fixture")
         (self.source / "mobile-landscape.html").write_text("mobile shell")
         (self.source / "art").mkdir()
         (self.source / "art/audience").mkdir()
@@ -64,10 +60,12 @@ class NativeDeliveryTests(unittest.TestCase):
         self.assertIn("FastGame/" + manifest["version"] + "/boot.js", index)
         self.assertIn('as="image"', index)
 
-    def test_action_music_is_complete_and_other_mp3_is_not_packaged(self):
+    def test_action_and_other_mp3_are_not_packaged(self):
         (self.source / "not-for-publishing.mp3").write_bytes(b"private source")
+        (self.source / "action-bgm").mkdir()
+        (self.source / "action-bgm/slam-a.mp3").write_bytes(b"old action backing")
         paths = {row["path"] for row in self.package()["files"]}
-        self.assertEqual({name for name in paths if name.endswith(".mp3")}, native.ACTION_BGM)
+        self.assertFalse(any(name.endswith(".mp3") for name in paths))
 
     def test_payload_change_versions_all_module_urls(self):
         first = self.package()

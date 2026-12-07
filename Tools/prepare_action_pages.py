@@ -4,14 +4,18 @@ import json
 import shutil
 from pathlib import Path
 
-from prepare_native_pages import ACTION_BGM, runtime_bytes
+from prepare_native_pages import runtime_bytes
 from prepare_safe_pages import active_runtime
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "Tools/WebGLTemplate/FastGame"
 DOCS = ROOT / "docs"
 MODULES = ("core.js", "festival.js", "inspection.js", "game.js",
-           "action-impact.js", "action-bgm.js", "style.css")
+           "action-impact.js", "style.css", "band-models.js", "art/band-models.json")
+
+
+def retired_action_audio(name):
+    return name == "action-bgm.js" or name.startswith("action-bgm/")
 
 
 def prepare():
@@ -22,8 +26,17 @@ def prepare():
     manifest = json.loads((old / "runtime-manifest.json").read_text(encoding="utf8"))
     if manifest.get("version") != prior:
         raise ValueError("Previous release and manifest disagree.")
-    rows = {row["path"]: row for row in manifest["files"]}
-    sources = {name: runtime_bytes(SOURCE / name) for name in (*MODULES, *sorted(ACTION_BGM))}
+    rows = {row["path"]: row for row in manifest["files"] if not retired_action_audio(row["path"])}
+    sources = {name: runtime_bytes(SOURCE / name) for name in MODULES}
+    bands = json.loads(sources["art/band-models.json"])
+    for band in bands["bands"]:
+        filename = band["file"]
+        if Path(filename).name != filename or not filename.startswith("band-") or not filename.endswith(".png"):
+            raise ValueError("Band model images must remain inside the art folder.")
+        name = "art/" + filename
+        data = runtime_bytes(SOURCE / name)
+        if (name not in rows or hashlib.sha256(data).hexdigest() != rows[name]["sha256"]):
+            sources[name] = data
     if "font.woff2" in rows and "sourceVersion" in rows["font.woff2"]:
         before = b"url('./font.woff2')"
         after = f"url('../{rows['font.woff2']['sourceVersion']}/font.woff2')".encode("ascii")
@@ -41,7 +54,9 @@ def prepare():
     new = old.with_name(version)
     if new.exists():
         raise ValueError("Release already exists.")
-    shutil.copytree(old, new)
+    def ignore(directory, names):
+        return [name for name in names if name in {"action-bgm.js", "action-bgm"}] if Path(directory) == old else []
+    shutil.copytree(old, new, ignore=ignore)
     for name, data in sources.items():
         target = new / name
         target.parent.mkdir(parents=True, exist_ok=True)

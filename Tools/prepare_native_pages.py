@@ -21,7 +21,7 @@ PROJECT = Path(__file__).resolve().parent.parent
 TEMPLATE = PROJECT / "Tools/WebGLTemplate"
 SOURCE = TEMPLATE / "FastGame"
 MODULES = ("boot.js", "game.js", "core.js", "world.js", "booking.js", "floor.js",
-           "navigation.js", "catalog.js", "playlist.js", "legacy-save.js", "daily-poster.js", "music.js", "play-tracker.js", "play-stats.js", "play-stats-config.js", "aftershow.js", "album-art.js", "daydesk.js", "owner-venues.js", "band-models.js", "campaign.js", "audience.js", "festival.js", "action-impact.js", "action-bgm.js", "spectator-feedback.js", "inspection.js", "view-mode.js", "background-loop.js", "drunk-incident.js", "patron-models.js")
+           "navigation.js", "catalog.js", "playlist.js", "legacy-save.js", "daily-poster.js", "music.js", "play-tracker.js", "play-stats.js", "play-stats-config.js", "aftershow.js", "album-art.js", "daydesk.js", "owner-venues.js", "band-models.js", "campaign.js", "audience.js", "festival.js", "action-impact.js", "spectator-feedback.js", "inspection.js", "view-mode.js", "background-loop.js", "drunk-incident.js", "patron-models.js")
 ESSENTIAL_IMAGES = ("owner-female.png", "owner-ff.png", "owner-pet.png", "seoul.png", "seoul-freebird.png", "seoul-ff.png", "venue.png", "venue-freebird.png", "venue-ff.png", "standing-table.png", "standing-stool.png", "band-freewill.png", "band-july.png", "festival-gestures.png", "festival-vocals.png", "festival-surf.png", "freebird-arch.png", "freebird-wall-table.png", "cocktail-glass.png")
 ESSENTIAL_IMAGES += ("inspectors.png", "venue-features.png")
 ESSENTIAL_METADATA = ("venue.json", "sprites.json", "venue-ff.json", "venue-freebird.json", "band-models.json", "festival-models.json", "inspection-models.json", "venue-features.json", "audience/whole-models.json")
@@ -31,10 +31,6 @@ EXCLUDED = {"index.html", "runtime-manifest.json", "package.json", "package-lock
             "golden-fixtures.json", "world-pixel.js"}
 EXCLUDED_PARTS = {"fixtures", "tests", "node_modules", "__pycache__"}
 VERSION = re.compile(r"[0-9a-f]{16}")
-ACTION_IDS = ("horns", "headbang", "airguitar", "jump", "dance", "skank", "slam",
-              "train", "wall", "surf", "sing", "flash", "encore")
-ACTION_BGM = frozenset(f"action-bgm/{action}-{variant}.mp3"
-                       for action in ACTION_IDS for variant in "abc")
 DAYDESK_AUDIO = frozenset({
     "daydesk-audio/jessy-alt-rock.m4a",
     "daydesk-audio/edison-metal.m4a",
@@ -100,7 +96,7 @@ def runtime_files(source):
                 or path.name.startswith(("test_", "tests_"))):
             continue
         if path.suffix not in {".js", ".css", ".woff2", ".png", ".json", ".txt"}\
-                and relative.as_posix() not in DAYDESK_AUDIO and relative.as_posix() not in ACTION_BGM \
+                and relative.as_posix() not in DAYDESK_AUDIO \
                 and not (atlas_path(relative.as_posix()) and relative.as_posix()[4:] in active_images):
             continue
         # Keep retained former atlases in authoring, but the immutable runtime
@@ -108,7 +104,7 @@ def runtime_files(source):
         if relative.parent == Path("art") and path.suffix == ".png" and path.name not in active_images:
             continue
         files.append(path)
-    required = set(MODULES) | {"style.css", "font.woff2", "OFL.txt"} | ACTION_BGM
+    required = set(MODULES) | {"style.css", "font.woff2", "OFL.txt"}
     required.update("art/" + name for name in essential_images(source) + ESSENTIAL_METADATA)
     required.update("art/" + name for name in DEFERRED_IMAGES)
     required.update("art/icons/" + name + ".png" for name in ICONS)
