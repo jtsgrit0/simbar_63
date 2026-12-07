@@ -80,8 +80,10 @@ const messages={
 
 /** A complete small web player. Rules keep the authored save schema and stable catalog IDs. */
 export class SimBarGame{
-  constructor({storage,seed}={}){
-    try{this.storage=storage??globalThis.localStorage;}catch{this.storage=null;}
+  constructor({storage,seed,progressStore=null}={}){
+    try{this.storage=storage===undefined?globalThis.localStorage:storage;}catch{this.storage=null;}
+    this.progressStore=progressStore;this.saveIssue=progressStore?.openingError||'';
+    this._saveDirty=false;this._progressTick=0;this._savingLobby=null;
     this._deterministicSeed=seed!=null;
     this._seed=((seed??(Date.now()^Math.floor(Math.random()*0x7fffffff)))>>>0)||1;
     this._initialSeed=this._seed;this._otherVenueSaves=Object.create(null);
@@ -93,7 +95,7 @@ export class SimBarGame{
     this.owner=Math.max(0,catalog.owners.findIndex(o=>o.id===this._get(OWNER_KEY)));
     this._applyOwnerLayout({reset:true});
     this.language=this._get(LANGUAGE_KEY)==='en'?'en':'ko';
-    const raw=this._get(SAVE_KEY);if(raw)this.importSave(raw,{save:false});
+    const raw=progressStore?progressStore.raw:this._get(SAVE_KEY);if(raw)this.importSave(raw,{save:false});
     this._refreshFeedback();
     this.phase='lobby';this.paused=true;this.pauseReason='lobby';
     if(this.journey.settlementPending){this._settleNight();this.phase='lobby';this.paused=true;this.pauseReason='lobby';}
@@ -173,7 +175,7 @@ export class SimBarGame{
   text(ko,en){return this.language==='en'?en:ko;}
   formatMoney(value){return new Intl.NumberFormat(this.language==='ko'?'ko-KR':'en-US',{style:'currency',currency:'KRW',maximumFractionDigits:0}).format(value*1000);}
   _get(key){try{return this.storage?.getItem(key)??null;}catch{return null;}}
-  _put(key,value){try{this.storage?.setItem(key,value);}catch{this.saveError=true;}}
+  _put(key,value){try{if(!this.storage)return false;this.storage.setItem(key,value);return true;}catch{return false;}}
   _random(){this._seed=(Math.imul(this._seed,1664525)+1013904223)>>>0;return this._seed/4294967296;}
   _say(ko,en,seconds=3){this._message=[ko,en];this._messageTimer=seconds;}
   _notify(){this.revision=(this.revision||0)+1;this.onchange?.(this);}
@@ -188,12 +190,37 @@ export class SimBarGame{
   _serializedSave(){
     return JSON.stringify({...this._snapshot(),venueSaveId:VENUE_SAVE_IDS[this.owner],otherVenueSaves:this._otherVenueSaves});
   }
-  save(){
-    this._put(SAVE_KEY,this._serializedSave());return!this.saveError;
+  save({onlyDirty=false}={}){
+    if(!this.progressStore){
+      this.saveError=!this._put(SAVE_KEY,this._serializedSave());
+      return !this.saveError;
+    }
+    if(onlyDirty&&!this._saveDirty)return Promise.resolve(!this.saveIssue);
+    this._saveDirty=true;
+    if(this.saveIssue==='conflict')return Promise.resolve(false);
+    const attempt=this._saveAttempt=(this._saveAttempt||0)+1,progressTick=this._progressTick;
+    return this.progressStore.write(this._serializedSave()).then(issue=>{
+      if(attempt===this._saveAttempt){
+        this.saveIssue=issue;this.saveError=!!issue;this._saveDirty=!!issue||progressTick!==this._progressTick;
+        this._notify();
+      }
+      return !issue;
+    });
   }
-  exportSave(){const raw=this._serializedSave();this._put(SAVE_KEY,raw);return raw;}
+  exportSave(){return this._serializedSave();}
   importSave(raw,{save=true}={}){
-    return this._restoreSave(raw,{save});
+    if(!this._restoreSave(raw,{save:false}))return false;
+    return save?this.save():true;
+  }
+  _leaveToLobby(){
+    if(this._savingLobby)return this._savingLobby;
+    const waiting=this.save().then(ok=>{
+      this._savingLobby=null;
+      if(ok){this.pour=null;this.phase='lobby';this.paused=true;this.pauseReason='lobby';this.setViewServiceActive(false);this.setViewClosingActive(false);}
+      this.lastResult={success:ok,code:ok?'lobby':'save_failed'};this._notify();
+      return this.lastResult;
+    });
+    this._savingLobby=waiting;this._notify();return waiting;
   }
   _restoreSave(raw,{save=false,switchOwner=null}={}){
     try{
@@ -342,6 +369,8 @@ export class SimBarGame{
     j.resultFloorBonus=clamp(j.resultFloorBonus,0,70);j.resultFloorTasks=int(j.resultFloorTasks,0,2);if(j.tutorialComplete)j.guidePending=false;
   }
   act(type,p={}){
+    if(type==='lobby'&&this.progressStore)return this._leaveToLobby();
+    if(this._savingLobby)return{success:false,code:'saving'};
     let r={success:true,code:type};const j=this.journey,s=this.state,idx=+p.index;
     switch(type){
       case'owner':{
@@ -466,8 +495,11 @@ export class SimBarGame{
     }
     if(!this.playing)this.setViewServiceActive(false);
     if(!this.closing)this.setViewClosingActive(false);
-    this.lastResult=r;const saved=this.save();
-    if(type==='owner'&&saved)this._put(OWNER_KEY,catalog.owners[this.owner].id);
+    this.lastResult=r;
+    if(type!=='language'&&!(['musicState','pause','resume'].includes(type)&&this.phase==='lobby')){
+      const saved=this.save();
+      if(type==='owner'&&!this.progressStore&&saved)this._put(OWNER_KEY,catalog.owners[this.owner].id);
+    }
     this._notify();return r;
   }
   _done(success,code='unavailable'){const r={success,code};this.lastResult=r;if(!success)this._say(...(messages[code]||messages.unavailable));this._notify();return r;}
@@ -745,7 +777,9 @@ export class SimBarGame{
   }
   tick(dt){
     if(!Number.isFinite(dt)||dt<=0)return;dt=Math.min(dt,5);let remaining=dt;
-    while(remaining>0){const step=Math.min(.05,remaining);remaining-=step;this._step(step);}this._notify();
+    // Ignore float residue when a background tick is an exact multiple of .05.
+    // A near-zero step can reset movement and leave closing routes stuck.
+    while(remaining>1e-9){const step=Math.min(.05,remaining);remaining-=step;this._step(step);}this._notify();
   }
   _inspectionNotice(kind){
     if(kind==='warning')this._say('구청 민원 접수 · 춤추지 말라는 신고가 들어왔어요. 단속반 3명이 잠시 방문합니다.','A no-dancing complaint was reported. Three inspectors are visiting shortly.',5);
@@ -763,7 +797,7 @@ export class SimBarGame{
   _step(dt){
     if(!this.playing)this.setViewServiceActive(false);
     if(!this.closing)this.setViewClosingActive(false);
-    if(this.paused||(!this.playing&&!this.closing))return;this.elapsed+=dt;this._inputGuard=Math.max(0,this._inputGuard-dt);this._messageTimer-=dt;if(this._messageTimer<=0)this._message=['',''];
+    if(this._savingLobby||this.paused||(!this.playing&&!this.closing))return;if(this.progressStore){this._saveDirty=true;this._progressTick++;}this.elapsed+=dt;this._inputGuard=Math.max(0,this._inputGuard-dt);this._messageTimer-=dt;if(this._messageTimer<=0)this._message=['',''];
     const j=this.journey,s=this.state;this.effects=this.effects.filter(e=>this.elapsed-e.time<8);
     const inspectionWasActive=this.inspection.active;
     this._inspectionTick(dt);const frozen=this.inspection.freezePerformers;

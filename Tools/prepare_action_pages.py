@@ -10,7 +10,7 @@ from prepare_safe_pages import active_runtime
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "Tools/WebGLTemplate/FastGame"
 DOCS = ROOT / "docs"
-MODULES = ("core.js", "festival.js", "inspection.js", "game.js",
+MODULES = ("core.js", "boot.js", "progress-store.js", "showcase-desk.js", "festival.js", "inspection.js", "game.js",
            "action-impact.js", "style.css", "band-models.js", "art/band-models.json")
 
 
@@ -28,6 +28,14 @@ def prepare():
         raise ValueError("Previous release and manifest disagree.")
     rows = {row["path"]: row for row in manifest["files"] if not retired_action_audio(row["path"])}
     sources = {name: runtime_bytes(SOURCE / name) for name in MODULES}
+    boot = sources["boot.js"]
+    direct_url = b"new URL('art/'+name,import.meta.url)"
+    base = b"assetsBase:new URL('art/',import.meta.url).href,"
+    if boot.count(direct_url) != 2 or boot.count(base) != 1:
+        raise ValueError("Native boot asset resolution changed.")
+    sources["boot.js"] = (b"import {artUrl} from './pages-shared-art.js';\n" +
+        boot.replace(direct_url, b"artUrl(name,new URL('art/',import.meta.url))")
+        .replace(base, base + b"resolveArtUrl:artUrl,"))
     bands = json.loads(sources["art/band-models.json"])
     for band in bands["bands"]:
         filename = band["file"]

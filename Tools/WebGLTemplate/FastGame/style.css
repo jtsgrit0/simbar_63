@@ -961,3 +961,9 @@
 }
 
 .fast-game .festival-actions .is-locked small{color:#ffcf7a}
+
+.simbar-save-status{position:absolute;z-index:500;inset:auto 12px 12px;max-width:38rem;
+  margin:auto;padding:10px 12px;border:1px solid #ffcf8e;background:#251e29;color:#fff4e6;
+  display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;box-shadow:0 2px 10px #000a;}
+.simbar-save-status[hidden]{display:none;}
+.simbar-save-status button{padding:5px 9px;background:#fff4e6;color:#251e29;border:0;cursor:pointer;}

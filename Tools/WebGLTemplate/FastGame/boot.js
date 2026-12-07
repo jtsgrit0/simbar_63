@@ -1,6 +1,7 @@
 import {startGame} from './game.js';
 import {migrateLegacySave} from './legacy-save.js';
 import {SAVE_KEY} from './core.js';
+import {openProgressStore} from './progress-store.js';
 import {OWNER_VENUES,VENUE_PROPS} from './owner-venues.js';
 
 const shell=document.getElementById('game-shell'),stage=document.getElementById('game-stage');
@@ -27,9 +28,19 @@ try{
   const iconImages=Promise.all(icons.map(n=>image('icons/'+n+'.png')));
   const font=document.fonts.load('16px SimBarUI');
   const [[female,ff,pet,seoul,venue],migration,,,[spriteMeta,venueMeta,ffVenueMeta,freebirdVenueMeta,bandModels,festivalModels,inspectionModels,venueFeatureModels],atlases,venueImages,propImages,bandAtlases,festivalAtlases,backdropImages,[inspectors,venueFeatures]]=await Promise.all([images,identity,font,iconImages,descriptors,atlasImages,venues,props,bandImages,festivalImages,backdrops,featureImages]);
-  const app=await startGame({root:stage,assetsBase:new URL('art/',import.meta.url).href,assets:{female,ff,pet,seoul,venue,venues:venueImages,backdrops:backdropImages,propImages,bandModels,bandAtlases,festivalModels,festivalAtlases,inspectors,inspectionModels,venueFeatures,venueFeatureModels,venueMetas:{ff:ffVenueMeta,freebird:freebirdVenueMeta},sprites:atlases.animation,atlases,spriteMeta,venueMeta}});
+  const webProgress=['http:','https:'].includes(location.protocol);
+  const progressStore=webProgress?await openProgressStore():null;
+  const app=await startGame({root:stage,progressStore,assetsBase:new URL('art/',import.meta.url).href,assets:{female,ff,pet,seoul,venue,venues:venueImages,backdrops:backdropImages,propImages,bandModels,bandAtlases,festivalModels,festivalAtlases,inspectors,inspectionModels,venueFeatures,venueFeatureModels,venueMetas:{ff:ffVenueMeta,freebird:freebirdVenueMeta},sprites:atlases.animation,atlases,spriteMeta,venueMeta}});
   window.simbarApplication=app;
-  migration.pending?.then(r=>{if(r.imported)app.g.importSave(localStorage.getItem(SAVE_KEY));}).catch(()=>{});
+  migration.pending?.then(async r=>{
+    if(!r.imported)return;
+    if(!webProgress){app.g.importSave(localStorage.getItem(SAVE_KEY));return;}
+    if(app.g.phase!=='lobby'||app.g.hasSave||app.g._saveAttempt)return;
+    const migrated=await openProgressStore();
+    if(migrated.raw&&!migrated.openingError&&app.g.phase==='lobby'&&!app.g.hasSave&&!app.g._saveAttempt){
+      app.g.progressStore=migrated;app.g.importSave(migrated.raw,{save:false});
+    }
+  }).catch(()=>{});
   document.getElementById('loading-panel')?.remove();
   document.getElementById('error-panel').hidden=true;
   shell.dataset.playerState='ready';full.disabled=false;
@@ -46,7 +57,11 @@ try{
   performance.mark('simbar-game-ready');
   const instance={GetMetricsInfo:()=>({pageLoadTimeToFrame1:window.simbarGameReadyAt,gameStartupTime:window.simbarGameReadyAt}),SendMessage(_object,method,value){if(method==='SetLanguage')app.g.act('language',{language:value});}};
   window.simbarBenchmarkInstance=instance;window.__simbarResolve(instance);
-  window.addEventListener('pagehide',()=>app.g.save());
+  if(webProgress){
+    const flush=()=>app.g.save({onlyDirty:true});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();});
+    window.addEventListener('pagehide',flush);
+  }else window.addEventListener('pagehide',()=>app.g.save());
 }catch(error){
   console.error(error);shell.dataset.playerState='error';document.getElementById('loading-panel')?.remove();
   const panel=document.getElementById('error-panel');panel.hidden=false;document.getElementById('error-message').textContent=String(error);window.__simbarReject(error);

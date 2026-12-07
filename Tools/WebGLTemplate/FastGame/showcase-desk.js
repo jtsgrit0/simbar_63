@@ -25,7 +25,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
   host.append(dialog);
   const apple=isAppleMobile(),mobile=apple||navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.userAgent);
   let tab='lineup',locale='',ownerAt=-1,bookingSignature='',operationSignature='';
-  let selected=[],genre='all',query='',prepared=null,handoff=null,revision=0,showSearchLinks=false;
+  let selected=[],genre='all',query='',prepared=null,externalAudio=false,revision=0,showSearchLinks=false;
   let lastReady=null,lastPanel=null;
   const picked=new Map();
   const directoryCount=8234,pageSize=20,alphabeticalCursorBase=1_000_000;
@@ -107,24 +107,27 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
       }
     },170);
   }
+  const startState=()=>{
+    const needsDefaults=!canLaunch(),defaults=needsDefaults&&canUseLineupDefaults();
+    return {selection:prepared,defaults,allowed:!!prepared&&(!needsDefaults||defaults)};
+  };
+  const videoLinks=lineup=>prepared?lineupVideoLinks(lineup,prepared.names,Object.fromEntries(lineup.map(id=>[id,picked.get(id)?.name]))):null;
   function lower(){
-    const lineup=order(),linksByAct=prepared?lineupVideoLinks(lineup,prepared.names,Object.fromEntries(lineup.map(id=>[id,picked.get(id)?.name]))):null;
+    const lineup=order(),linksByAct=videoLinks(lineup),start=startState();
     const playlist=linksByAct?.playlist,url=playlist||linksByAct?.individual[lineup[0]];
     dialog.querySelector('.monitor-slots').innerHTML=Array.from({length:SHOWCASE_LIMIT},(_,i)=>{const id=lineup[i];return '<li><small>0'+(i+1)+'</small><strong title="'+esc(id?label(id):'')+'">'+(id?esc(label(id)):t('Open slot','\ube48 \uc790\ub9ac'))+'</strong>'+(id?'<div class="monitor-edits">'+button('up','&#9664;','data-pos="'+i+'" aria-label="'+esc(t('Move earlier','\uc55e\uc73c\ub85c'))+'" '+(i===0?'disabled':''))+button('down','&#9654;','data-pos="'+i+'" aria-label="'+esc(t('Move later','\ub4a4\ub85c'))+'" '+(i===lineup.length-1?'disabled':''))+button('remove','&times;','data-pos="'+i+'" aria-label="'+esc(t('Remove','\uc81c\uc678')+' '+label(id))+'"')+'</div>':'')+'</li>';}).join('');
     dialog.querySelector('.monitor-count').textContent=lineup.length+' / '+SHOWCASE_LIMIT;
-    const ready=!!url,defaults=!canLaunch()&&ready&&canUseLineupDefaults();
-    const status=!lineup.length?t('Choose one to five acts from the directory.','\uac80\uc0c9 \uacb0\uacfc\uc5d0\uc11c 1~5\ud300\uc744 \uc120\ud0dd\ud558\uc138\uc694.'):
-      handoff?.returned?t('You can start the show now.','\uacf5\uc5f0\uc744 \uc2dc\uc791\ud560 \uc218 \uc788\uc5b4\uc694.'):
-      playlist?t('Open the selected lineup on YouTube.','\uc120\ud0dd\ud55c \ub77c\uc778\uc5c5\uc744 YouTube\uc5d0\uc11c \uc5ec\uc138\uc694.'):
-      t('Choose a video on YouTube, then return to start the show.','YouTube\uc5d0\uc11c \uc601\uc0c1\uc744 \uc9c1\uc811 \uace0\ub974\uace0 \ub3cc\uc544\uc640 \uacf5\uc5f0\uc744 \uc2dc\uc791\ud558\uc138\uc694.');
+    const ready=!!url;
+    const status=!start.selection?t('Choose one to five acts from the directory.','\uac80\uc0c9 \uacb0\uacfc\uc5d0\uc11c 1~5\ud300\uc744 \uc120\ud0dd\ud558\uc138\uc694.'):
+      ready?t('Start the show now, with or without YouTube.','\uacf5\uc5f0\uc744 \ubc14\ub85c \uc2dc\uc791\ud560 \uc218 \uc788\uc5b4\uc694. YouTube\ub294 \uc120\ud0dd \uc0ac\ud56d\uc785\ub2c8\ub2e4.'):t('You can start the show now.','\uacf5\uc5f0\uc744 \ubc14\ub85c \uc2dc\uc791\ud560 \uc218 \uc788\uc5b4\uc694.');
     dialog.querySelector('[data-showcase-status]').textContent=status;
     const link=dialog.querySelector('[data-showcase-youtube]');
     link.hidden=!ready;
     if(ready)link.href=url;else link.removeAttribute('href');
     link.textContent=playlist&&lineup.length>1?t('Open YouTube playlist','YouTube \uc7ac\uc0dd\ubaa9\ub85d \uc5f4\uae30'):t('Open YouTube link','YouTube \ub9c1\ud06c \uc5f4\uae30');
     const showcaseStart=dialog.querySelector('[data-showcase-launch]');
-    showcaseStart.hidden=!lineup.length;showcaseStart.disabled=!ready||!handoff?.returned||(!canLaunch()&&!defaults);
-    dialog.querySelector('[data-monitor-prep]').hidden=hidePreparation()||canLaunch()||defaults;
+    showcaseStart.hidden=!lineup.length;showcaseStart.disabled=!start.allowed;
+    dialog.querySelector('[data-monitor-prep]').hidden=hidePreparation()||canLaunch()||start.defaults;
     const individual=dialog.querySelector('.monitor-video-fallback'),links=individual.querySelector('.showcase-links');
     individual.hidden=tab!=='lineup'||!!info().operation||!ready||lineup.length<2;
     if(showSearchLinks&&!individual.hidden)individual.open=true;
@@ -194,26 +197,13 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     lastReady=details.ready;lastPanel=panel;
   }
   function changed(){
-    revision++;handoff=null;showSearchLinks=false;
+    revision++;showSearchLinks=false;
     const lineup=order();
     prepared=normalizeShowcaseSelection(lineup,{manual:true,
       names:Object.fromEntries(lineup.map(id=>[id,label(id)])),
       models:Object.fromEntries(lineup.map(id=>[id,picked.get(id)?.showcaseKey||id]))});
     result();lower();
   }
-  function departure(kind){
-    if(!dialog.hidden&&handoff?.revision===revision&&!handoff.returned)handoff[kind]=true;
-  }
-  function comeBack(kind){
-    if(!dialog.hidden&&handoff?.revision===revision&&handoff[kind]&&!document.hidden&&document.hasFocus()){
-      handoff.returned=true;lower();
-    }
-  }
-  document.addEventListener('visibilitychange',()=>document.hidden?departure('hidden'):comeBack('hidden'));
-  window.addEventListener('blur',()=>departure('blurred'));
-  window.addEventListener('focus',()=>{
-    if(handoff?.hidden)comeBack('hidden');else comeBack('blurred');
-  });
   dialog.addEventListener('change',event=>{
     if(!event.target.matches('[data-genre-detail]'))return;
     genre=event.target.value||'all';pageIndex=0;
@@ -226,11 +216,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     if(link){
       if(link.hidden||!link.hasAttribute('href')||!prepared){event.preventDefault();return;}
       if(event.defaultPrevented)return;
-      if(!handoff?.returned){
-        const lineup=order(),links=lineupVideoLinks(lineup,prepared.names,Object.fromEntries(lineup.map(id=>[id,picked.get(id)?.name])));
-        const selection=links.playlist?normalizeShowcaseSelection(lineup,{...prepared,manual:false,videos:links.videos}):prepared;
-        handoff={revision,selection:selection||prepared,hidden:false,blurred:false,returned:false};
-      }
+      externalAudio=true;
       if(link.hasAttribute('data-showcase-youtube')){
         showSearchLinks=true;
         const details=dialog.querySelector('.monitor-video-fallback');
@@ -239,9 +225,11 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
       return;
     }
     if(event.target.closest('[data-showcase-launch]')){
-      const lineup=order(),defaults=!canLaunch()&&canUseLineupDefaults();
-      if(!handoff?.returned||handoff.revision!==revision||(!canLaunch()&&!defaults))return;
-      launch(lineup,handoff.selection,defaults);
+      const lineup=order(),start=startState();
+      if(!start.allowed)return;
+      const links=videoLinks(lineup);
+      const selection=links?.playlist?normalizeShowcaseSelection(lineup,{...start.selection,manual:false,videos:links.videos}):null;
+      launch(lineup,selection||start.selection,start.defaults);
       return;
     }
     const b=event.target.closest('[data-monitor]');
@@ -293,8 +281,8 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     close(){dialog.hidden=true;stopSearch();},
     update,
     setInert(value){dialog.inert=value;},
-    reset(){revision++;stopSearch();picked.clear();remote=[];searchState='';pageIndex=0;selected=[];query='';genre='all';tab='lineup';handoff=null;prepared=null;showSearchLinks=false;lastReady=null;},
+    reset(){revision++;stopSearch();picked.clear();remote=[];searchState='';pageIndex=0;selected=[];query='';genre='all';tab='lineup';externalAudio=false;prepared=null;showSearchLinks=false;lastReady=null;},
     get active(){return !dialog.hidden;},
-    get externalAudio(){return !!handoff;}
+    get externalAudio(){return externalAudio;}
   };
 }
