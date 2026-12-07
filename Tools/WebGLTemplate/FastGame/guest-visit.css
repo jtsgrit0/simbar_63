@@ -56,3 +56,27 @@
 .sb-visit.is-room header{pointer-events:none}
 .sb-visit.is-room footer button,.sb-visit.is-room header button{pointer-events:auto}
 .sb-visit-roster-picker{touch-action:pan-y}
+.sb-visit .sb-crowd-invite{position:absolute;bottom:58px;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:9px;max-width:calc(100% - 20px);box-sizing:border-box;padding:4px 6px 4px 10px;background:#21232bf5;border:1px solid #dda866;border-radius:6px;box-shadow:0 3px 10px #07071199}
+.sb-crowd-invite div{color:#fff0d4;font:700 clamp(13px,3.6vh,20px)/1.2 SimBarUI,sans-serif}
+.sb-crowd-invite button{white-space:nowrap}
+.fast-game .sb-visit .venue-ui.sb-guest-legacy{inset:57px 8px 58px auto;z-index:3;width:clamp(184px,27vw,330px);height:auto;pointer-events:none;--panel:#192333f7;--hud-line:#71869b}
+.fast-game .sb-visit .sb-guest-legacy .live-console{top:0;right:0;bottom:0;width:100%;height:auto;pointer-events:auto;border-color:#d1b064;padding:6px;gap:4px}
+.fast-game .sb-visit .sb-guest-legacy .live-console-tabs,.fast-game .sb-visit .sb-guest-legacy .live-console-tabs button{height:44px;min-height:44px}
+.fast-game .sb-visit .sb-guest-legacy .festival-actions{grid-auto-rows:44px}
+.fast-game .sb-visit .sb-guest-legacy .festival-actions button{height:44px;min-height:44px}
+.fast-game .sb-visit .sb-guest-legacy .live-body{flex:1;min-height:0}
+.fast-game .sb-visit .sb-guest-legacy .festival-body{display:flex;flex-direction:column;gap:3px}
+.fast-game .sb-visit .sb-guest-legacy .festival-feedback{margin:0}
+.fast-game .sb-visit .sb-guest-legacy .sb-guest-music-info{padding:6px 4px;color:#e1d9ca;display:grid;align-content:start;gap:5px;overflow:auto}
+.fast-game .sb-visit .sb-guest-legacy .sb-guest-music-info p{line-height:1.45;color:#c8cbd3}
+.fast-game .sb-visit .sb-crowd-invite{left:clamp(10px,4vw,36px);transform:none;max-width:min(57vw,430px)}
+@media(max-height:330px){.fast-game .sb-visit .venue-ui.sb-guest-legacy{top:51px;bottom:53px}}
+.fast-game .sb-visit.is-room .venue-ui.sb-guest-legacy:not([hidden]){visibility:visible}
+.fast-game .sb-visit .sb-guest-legacy .festival-action-name{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:clip;line-height:1.14}
+@media(max-width:760px){.fast-game .sb-visit .sb-guest-legacy .festival-action-name{font-size:11px}}
+.fast-game .sb-visit .sb-guest-music-links{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.fast-game .sb-visit .sb-guest-music-links a{display:grid;grid-template-columns:22px minmax(0,1fr) 13px;align-items:center;gap:7px;min-height:44px;box-sizing:border-box;border:1px solid #57718a;border-radius:6px;padding:4px 6px;background:#253d55;color:#f4f7ff;text-decoration:none;font-weight:700;touch-action:manipulation}
+.fast-game .sb-visit .sb-guest-music-links a:focus-visible{outline:2px solid #ffe6a2;outline-offset:1px}
+.fast-game .sb-visit .sb-guest-music-links a:active{background:#39566f}
+.sb-guest-music-links svg{display:block;width:22px;height:22px}
+.sb-guest-external-mark{font-size:13px;color:#c9d7e6}

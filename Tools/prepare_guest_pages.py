@@ -10,7 +10,7 @@ from prepare_safe_pages import active_runtime
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "Tools/WebGLTemplate/FastGame"
 DOCS = ROOT / "docs"
-FILES = ("boot.js", "game.js", "world.js", "darts.js", "festival-surf.js", "guest-rules.js",
+FILES = ("boot.js", "game.js", "world.js", "darts.js", "festival-surf.js", "guest-rules.js", "guest-crowd.js",
          "guest-visit.js", "guest-visit.css", "art/guest-visit/actors.webp",
          "art/guest-visit/portraits.webp", "art/guest-visit/wristband.webp",
          "art/guest-visit/chalk.woff", "art/guest-visit/OFL.txt")

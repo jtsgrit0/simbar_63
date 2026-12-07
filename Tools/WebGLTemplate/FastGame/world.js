@@ -672,6 +672,7 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     let role=String(a.role||'guest').toLowerCase();if(role==='band')role=String(a.id||'singer');if(role==='seated'&&a.id?.startsWith('bar-seat-'))role='barseated';
     if(a.drunkIncident==='fight'||a.drunkIncident==='exit')role='guest';
     const pose=pixelAudiencePose(a,state,seconds);
+    if(state.guestVisit&&a.crowdPulse&&pose.festivalAction==='jump')pose.lift=(pose.lift||0)*a.crowdPulse;
     const frozen=frozenPerformer(a,state);
     let action=pose.action;if(pose.kind==='cheer'&&action==='highfive'&&!assets.spriteMeta.roles?.[role]?.actions?.highfive)action='idle';if(action==='sweep')action='clean';else if(a.moving&&!frozen&&!pose.formation&&!['mosh','slam','surf','support'].includes(action))action='walk';
     const bar=assets.venueMeta?.barRegion;

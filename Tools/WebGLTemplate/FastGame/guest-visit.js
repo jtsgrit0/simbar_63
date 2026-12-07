@@ -1,3 +1,4 @@
+import {createGuestCrowd} from './guest-crowd.js';
 import {createWorld} from './world.js';
 import {createActionImpact} from './action-impact.js';
 import {distance,walkable,setRoute,move} from './navigation.js';
@@ -8,6 +9,21 @@ import {planCrowdSurf,startCrowdSurf,tickCrowdSurf,clearCrowdSurf} from './festi
 import {VISIT_KEY,NIGHT_SECONDS,REGULAR_IDS,ROSTER,GENDERS,ENTRY,DRINKS,SOLO,GROUP,sanitizeGuest,beginGuest,moment,queueDrink,serveDrink,meetGuest,responseFor,readiness} from './guest-rules.js';
 
 const C={
+  legacyActions:['\uc561\uc158','ACTIONS'],
+  legacyMusic:['\uc7ac\uc0dd \ubaa9\ub85d','PLAYLIST'],
+  legacyAudience:['\uad00\uac1d','Audience'],
+  legacyHeat:['\ud638\uc751','Reaction'],
+  legacyReady:['\uc900\ube44','Ready'],
+  legacyWait:['\ub300\uae30','Wait'],
+  legacyMusicTitle:['\uc678\ubd80 \uc74c\uc545','External music'],
+  legacyMusicNote:['\ub4e3\uace0 \uc2f6\uc740 \uc74c\uc545\uc744 \ub2e4\ub978 \uc571\uc5d0\uc11c \uc7ac\uc0dd\ud55c \ucc44 \uc990\uae30\uc138\uc694. \uac8c\uc784\uc740 \uc790\ub3d9\uc73c\ub85c \uc7ac\uc0dd\ud558\uc9c0 \uc54a\uc544\uc694.','Play music in a separate app if you like. The game does not start music.'],
+  legacyHint:['\ub3d9\uc791\uc744 \uace8\ub77c \uacf5\uc5f0\uc5d0 \ud638\uc751\ud558\uc138\uc694.','Pick an action to cheer for the show.'],
+  crowdJoin:['\ud569\ub958\ud558\uae30','Join in'],
+  crowdJump:['\uc55e\uc904\uc774 \ub6f0\uae30 \uc2dc\uc791\ud588\uc5b4\uc694','The front row starts jumping'],
+  crowdDance:['\uc55e\uc904\uc774 \ucda4\uc744 \ucdb0\uc694','The front row starts dancing'],
+  crowdHorns:['\uad00\uac1d\uc774 \ub77d\uc190\uc744 \ub4e4\uc5c8\uc5b4\uc694','The crowd throws horns'],
+  crowdTogether:['\uc606 \uad00\uac1d\ub3c4 \uac19\uc774 \ud638\uc751\ud574\uc694!','The nearby fans join you!'],
+  crowdLate:['\uc55e\uc904\uc774 \uc228\uc744 \uace0\ub974\uace0 \uc788\uc5b4\uc694.','The front row is catching its breath.'],
   start:['\uac8c\uc784 \uc2dc\uc791','Start game'],back:['\ub4a4\ub85c','Back'],title:['\ud0c0\uc774\ud2c0\ub85c','Title'],
   role:['\uc624\ub298 \ubc24, \uc5b4\ub290 \ubb38\uc73c\ub85c \ub4e4\uc5b4\uac08\uae4c\uc694?','Which door will you take tonight?'],
   chalk1:['\uc624\ub298\uc758 \ub77c\uc778\uc5c5\uc740','TONIGHT\'S LINEUP.'],chalk2:['\ub0b4\uac00 \uc9c1\uc811 \uace0\ub978\ub2e4!','I BOOK IT!'],
@@ -102,8 +118,8 @@ export async function mountGuestVisit({host,assets,asset,language,onLanguage,onM
   };
   const episodes=new Set();
   let screen='title',page=0,selection=null,raf=0,world=null,actorSheet=null,promise=null,generation=0,pointerStart=null,disposed=false,sessionOpen=false;
-  let player,crew,scene,crowd,actors,positions={},targets=new Map(),destination=null,dialog=null,last=0,saveTime=0,announceUntil=0,viewing=false,group=null,actionUntil=0,cooldown=0,frontFocus=null;
-  let roomUI,notice,dartHost,dartController,dartPromise,dartPartner=null,dartPlayed=false,rotate,stamp=0;
+  let player,crew,scene,crowd,actors,crowdDirector=null,positions={},targets=new Map(),destination=null,dialog=null,last=0,saveTime=0,announceUntil=0,viewing=false,group=null,actionUntil=0,cooldown=0,frontFocus=null;
+  let roomUI,legacyTab='actions',notice,dartHost,dartController,dartPromise,dartPartner=null,dartPlayed=false,rotate,stamp=0;
   const childUI=()=>[...host.children].filter(e=>e!==section);
   const setActive=active=>{
     section.hidden=!active;
@@ -180,6 +196,7 @@ export async function mountGuestVisit({host,assets,asset,language,onLanguage,onM
     const band=[['singer',5.7,3.5,-Math.PI/2],['guitarist',3.8,4.25,-Math.PI*.38],['bassist',7.7,4.25,Math.PI*.38],['drummer',5.75,5.55,-Math.PI/2]].map(([id,x,z,facing])=>actor(id,'band',x,z,{facing,stageLevel:1,action:'perform'}));
     actors=[...band,...crowd,...Object.values(crew),player];
     positions={};
+    crowdDirector=createGuestCrowd({crowd,actors,player,night:v.night});
     scene={owner:2,playing:true,_walkable:p=>walkable(p),_random:rng,actors,orders:[],effects:[],elapsed:v.age,
       journey:{secondsLeft:NIGHT_SECONDS-v.age,afterShow:{started:false},festival:{activeId:null,remaining:0,serial:0,duration:0}}};
     const liveAssets={...assets,patronArt:new Map(),guestArt:Array.from({length:13},(_,i)=>({image:img,offsetX:0,offsetY:i*384,sheet:3}))};
@@ -198,21 +215,69 @@ export async function mountGuestVisit({host,assets,asset,language,onLanguage,onM
       screen='room';startRoom(img);
     }catch(err){if(token===generation){clearRoom();menu('error');console.warn('Guest visit could not start',err);}}
   }
+  function guestMusicLinks(){
+    const yt='<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="4" fill="#ff0033"/><path d="M10 8.5v7l6-3.5z" fill="#fff"/></svg>';
+    const sp='<svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#1ed760"/><path d="M6.1 9.2c4.6-1 8.8-.4 12.3 2M6.9 12.6c3.7-.8 7-.3 10 1.5M7.8 15.6c2.9-.6 5.6-.2 8 1.1" fill="none" stroke="#101715" stroke-width="1.55" stroke-linecap="round"/></svg>';
+    return '<ul class="sb-guest-music-links">'+
+      [['YouTube','https://www.youtube.com/',yt],['Spotify','https://open.spotify.com/',sp]].map(([name,url,icon])=>
+        '<li><a href="'+url+'" target="_blank" rel="noopener noreferrer">'+icon+'<span>'+name+'</span><span class="sb-guest-external-mark" aria-hidden="true">&#8599;</span></a></li>').join('')+
+      '</ul>';
+  }
+  function legacyConsole(){
+    const tab=(id,key,icon)=>'<button type="button" role="tab" data-visit="legacy-tab:'+id+'" aria-selected="'+(legacyTab===id)+'" class="'+(legacyTab===id?'selected':'')+'"><span class="live-tab-label"><img class="live-tab-icon" src="'+esc(asset('ui-reference/mobile-re-v20261114-'+icon+'-icon.png'))+'" alt="" aria-hidden="true"><span>'+esc(t(key))+'</span></span></button>';
+    const en=language()==='en';
+    const names={wall:en?'WALL':'\uc6d4\uc624\ub370',airguitar:en?'GUITAR':'\uae30\ud0c0'};
+    const buttons=Festival.actions.map(a=>'<button type="button" data-visit="action:'+esc(a.id)+'" data-guest-action="'+esc(a.id)+'" aria-pressed="false"><span class="festival-action-name">'+esc((a.icon||'')+' '+(names[a.id]||label(a)))+'</span><small></small></button>').join('');
+    return '<div class="venue-ui sb-guest-legacy"><section class="ref-panel live-console gold-border festival-tab" aria-label="'+esc(t('legacyActions'))+'">'+
+      '<div class="live-console-tabs" role="tablist">'+tab('actions','legacyActions','crowd-action')+tab('music','legacyMusic','playlist')+'</div>'+
+      '<div class="live-body festival-body" data-legacy-body="actions" role="tabpanel"><div class="festival-summary"><span>'+esc(t('legacyAudience'))+' <b data-legacy-audience></b></span><span>'+esc(t('legacyHeat'))+' <b data-legacy-heat></b></span></div>'+
+      '<div class="festival-actions">'+buttons+'</div><p class="festival-feedback">'+esc(t('legacyHint'))+'</p></div>'+
+      '<div class="live-body sb-guest-music-info" data-legacy-body="music" role="tabpanel" hidden><b>'+esc(t('legacyMusicTitle'))+'</b>'+guestMusicLinks()+'<p>'+esc(t('legacyMusicNote'))+'</p></div></section></div>';
+  }
+  function legacyState(v){
+    const card=roomUI?.legacy;
+    if(!card)return;
+    card.hidden=viewing||!!dialog||!!dartController?.isOpen();
+    if(card.hidden)return;
+    card.querySelector('[data-legacy-audience]').textContent=actors.filter(a=>a.visible&&['guest','seated'].includes(a.role)).length+'/60';
+    card.querySelector('[data-legacy-heat]').textContent=Math.round(v.heat)+'%';
+    const near=nearby().length;
+    for(const node of card.querySelectorAll('[data-guest-action]')){
+      const id=node.dataset.guestAction,ready=readiness(v,id,near);
+      const active=player.festivalAction===id&&player.festivalRemaining>0;
+      const disabled=!ready||!!group||v.age<cooldown||v.age>NIGHT_SECONDS-7;
+      node.disabled=disabled;node.classList.toggle('is-locked',!ready);node.classList.toggle('is-active',active);
+      node.setAttribute('aria-pressed',String(active));
+      node.lastElementChild.textContent=!ready&&GROUP[id]?GROUP[id][0]+'%':disabled&&!active?t('legacyWait'):t('legacyReady');
+    }
+  }
+  function legacySwitch(next){
+    if(!roomUI?.legacy||!['actions','music'].includes(next))return;
+    legacyTab=next;
+    const card=roomUI.legacy;
+    for(const node of card.querySelectorAll('[role="tab"]')){
+      const selected=node.dataset.visit==='legacy-tab:'+next;
+      node.classList.toggle('selected',selected);
+      node.setAttribute('aria-selected',String(selected));
+    }
+    for(const node of card.querySelectorAll('[data-legacy-body]'))node.hidden=node.dataset.legacyBody!==next;
+  }
   function startRoom(img){
-    section.className='sb-visit is-room';dialog=null;destination=null;viewing=false;group=null;cooldown=0;actionUntil=0;
+    section.className='sb-visit is-room';dialog=null;destination=null;viewing=false;group=null;cooldown=0;actionUntil=0;legacyTab='actions';
     const assets=createScene(img),canvas=doc.createElement('canvas');canvas.className='sb-visit-canvas';canvas.setAttribute('aria-label','Pet Sounds');
     replace(header('PET SOUNDS',b('watch',t('quietWatch'))+b('leave',t('leave')))+'<div class="sb-visit-targets"></div><footer><div class="sb-visit-chip"></div><div class="sb-visit-shortcuts">'+
-      b('talk:bar',t('order'),'sb-visit-mint')+b('talk-list',t('talk'))+b('approach-darts',t('darts'))+b('cheer',t('cheer'),'sb-visit-red')+
-      '</div></footer><div class="sb-visit-tray" role="region" aria-label="Pet Sounds" hidden></div><div class="sb-visit-note" role="status" hidden></div><div class="sb-visit-darts" hidden></div>');
+      b('talk:bar',t('order'),'sb-visit-mint')+b('talk-list',t('talk'))+b('approach-darts',t('darts'))+
+      '</div></footer>'+legacyConsole()+'<aside class="sb-crowd-invite" hidden><div aria-live="polite"></div>'+b('crowd-join',t('crowdJoin'),'sb-visit-gold')+'</aside><div class="sb-visit-tray" role="region" aria-label="Pet Sounds" hidden></div><div class="sb-visit-note" role="status" hidden></div><div class="sb-visit-darts" hidden></div>');
     section.prepend(canvas);
     const markers=section.querySelector('.sb-visit-targets');
     markers.innerHTML='<span class="sb-visit-me">'+esc(t('me')+' / '+who())+'</span>'+ids.map(id=>'<button type="button" class="sb-visit-tag" aria-label="'+esc(t('talk')+' / '+t(id))+'" data-visit="talk:'+id+'"><b>...</b></button>').join('');
     targets=new Map(ids.map(id=>[id,markers.querySelector('[data-visit="talk:'+id+'"]')]));
-    roomUI={markers,canvas,me:markers.firstElementChild,header:section.querySelector('header'),footer:section.querySelector('footer'),chip:section.querySelector('.sb-visit-chip'),tray:section.querySelector('.sb-visit-tray')};
+    roomUI={markers,canvas,me:markers.firstElementChild,header:section.querySelector('header'),footer:section.querySelector('footer'),chip:section.querySelector('.sb-visit-chip'),tray:section.querySelector('.sb-visit-tray'),invite:section.querySelector('.sb-crowd-invite'),legacy:section.querySelector('.sb-guest-legacy')};
     notice=section.querySelector('.sb-visit-note');dartHost=section.querySelector('.sb-visit-darts');
     world=createWorld(canvas,{assets,getState:state});
     world.resize();
     sessionOpen=true;last=0;saveTime=0;
+    legacyState(db.visit);
     world.render(win.performance.now(),state());
     frame(win.performance.now());
     focus('[data-visit="talk-list"]');
@@ -256,6 +321,7 @@ export async function mountGuestVisit({host,assets,asset,language,onLanguage,onM
   }
   function land(id){
     destination=null;stopWalk();
+    if(id==='crowd-join'){joinWave();return;}
     if(id==='darts'||id.startsWith('darts:')){showDialog('darts',{partner:id.split(':')[1]});return;}
     const a=crew[id];if(!a)return;
     aim(player,a);aim(a,player);
@@ -303,12 +369,46 @@ export async function mountGuestVisit({host,assets,asset,language,onLanguage,onM
     const m=moment(db.visit),energy=db.visit.heat;
     return crowd.filter(a=>a.role==='guest'&&a.visible&&distance(a,player)<4.8&&walkable(a)&&a.willJoin<.10+energy/80+(m.between?.06:0));
   }
+  function joinWave(){
+    const v=db.visit;
+    if(!v||group||viewing||!crowdDirector)return;
+    const action=crowdDirector.join(v.age);
+    if(!action){say(t('crowdLate'));return;}
+    player.action='idle';player.festivalAction=action;player.festivalDuration=2.85;player.festivalRemaining=2.85;player.crowdPulse=1.5;
+    actionUntil=v.age+2.85;cooldown=v.age+2.3;v.heat=Math.min(100,v.heat+6);
+    impact.show(action,language());say(t('crowdTogether'));persist();
+  }
+  function approachWave(){
+    const w=crowdDirector?.invitation(db.visit.age);
+    if(!w||group||viewing)return;
+    if(distance(player,w.joinSpot)<=1.7){joinWave();return;}
+    route(w.joinSpot,'crowd-join');
+  }
+  function renderWave(v){
+    const wave=crowdDirector?.current,invite=roomUI.invite;
+    if(!invite)return;
+    if(wave){
+      section.dataset.crowdWave=wave.id;
+      section.dataset.crowdMoving=String(wave.moving);
+      section.dataset.crowdReacting=String(wave.reacting);
+      section.dataset.crowdJoined=String(wave.joined);
+    }else{
+      for(const key of ['crowdWave','crowdMoving','crowdReacting','crowdJoined'])delete section.dataset[key];
+    }
+    const w=crowdDirector?.invitation(v.age);
+    invite.hidden=!w||viewing||!!dialog||!!group||destination?.id==='crowd-join';
+    if(w&&invite.dataset.event!==w.id){
+      invite.dataset.event=w.id;
+      invite.firstElementChild.textContent=t({jump:'crowdJump',dance:'crowdDance',horns:'crowdHorns'}[w.action]);
+    }
+  }
   function cheer(id){
     const v=db.visit,def=Festival.actions.find(a=>a.id===id),neighbors=nearby();
     if(!def||group||v.age<cooldown||v.age>NIGHT_SECONDS-7)return;
     closeDialog();
     if(!readiness(v,id,neighbors.length)){say(t('groupNo'));return;}
-    stopWalk();destination=null;
+    stopWalk();destination=null;delete player.crowdPulse;
+    if(Object.hasOwn(GROUP,id))crowdDirector?.clear();
     const gst=scene.journey.festival;
     const duration=Math.min(def.duration||3,NIGHT_SECONDS-v.age);
     if(Object.hasOwn(GROUP,id)){
@@ -395,11 +495,12 @@ export async function mountGuestVisit({host,assets,asset,language,onLanguage,onM
         }
         else if(destination?.expires<v.age||!destination&&player._pathAt>=player._path.length){destination=null;stopWalk();say(t('blocked'));}
       }
-      if(actionUntil&&v.age>=actionUntil){delete player.festivalAction;delete player.festivalRemaining;actionUntil=0;}
+      if(actionUntil&&v.age>=actionUntil){delete player.festivalAction;delete player.festivalRemaining;delete player.crowdPulse;actionUntil=0;}
       const m=moment(v);
       crew.focused.behavior=m.between?'idle':'listen';
       if(dialog?.id!=='bar')crew.bar.action=m.busy||v.order?'serve':'idle';
       for(let i=0;i<crowd.length;i++)if(!crowd[i].festivalAction)crowd[i].behavior=m.between?'idle':(i+m.song)%4===0?'sway':'listen';
+      crowdDirector?.tick(v.age,dt,!!group);
       const served=serveDrink(v);
       if(served){persist();say(label(DRINKS[served])+' / '+(language()==='en'?'Ready':'\uc900\ube44\ub410\uc5b4\uc694.'));if(dialog?.id==='bar')showDialog('person',{id:'bar',reaction:'repeat'});}
       v.x=player.x;v.z=player.z;
@@ -408,6 +509,7 @@ export async function mountGuestVisit({host,assets,asset,language,onLanguage,onM
     }
     if(notice&&!notice.hidden&&now>=announceUntil)notice.hidden=true;
     if(darts)return;
+    renderWave(v);
     world.render(now,state());
     const placed=[];
     const at=(el,a,y,w=44)=>{
@@ -424,13 +526,14 @@ export async function mountGuestVisit({host,assets,asset,language,onLanguage,onM
     }
     if(now-stamp>170){
       stamp=now;
+      legacyState(v);
       roomUI.chip.textContent=(viewing?t('watching'):who())+' / '+Math.ceil(NIGHT_SECONDS-v.age)+'s / '+number(v.cash)+' / '+t('show')+' '+Math.round(v.heat)+'%';
     }
   }
   function clearRoom(){
     generation++;if(!sessionOpen&&!world)return;
     sessionOpen=false;win.cancelAnimationFrame(raf);raf=0;
-    endGroup();dartController?.destroy();dartController=null;dartPromise=null;
+    endGroup();crowdDirector?.clear();crowdDirector=null;dartController?.destroy();dartController=null;dartPromise=null;
     world?.destroy();world=null;roomUI=null;notice=null;dartHost=null;impact.clear();
     dialog=null;player=null;crew=null;actors=null;destination=null;
   }
@@ -475,6 +578,8 @@ export async function mountGuestVisit({host,assets,asset,language,onLanguage,onM
     if(cmd==='talk-list'){showDialog('talk');return;}
     if(cmd==='approach-darts'){route(points.darts,'darts');return;}
     if(cmd==='stage'){route(points.stage);return;}
+    if(cmd==='legacy-tab'){legacySwitch(id);return;}
+    if(cmd==='crowd-join'){approachWave();return;}
     if(cmd==='cheer'){showDialog('cheer');return;}
     if(cmd==='action'){cheer(id);return;}
     if(cmd==='drink'&&dialog?.id==='bar'){
