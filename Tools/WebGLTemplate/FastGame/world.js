@@ -892,10 +892,10 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
   function render(timestamp,state=getState()){
     if(destroyed)return;state=state||{};const now=finite(timestamp,performance.now()),dt=last==null?0:clamp((now-last)/1000,0,.1);last=now;const running=['playing','closing'].includes(state.phase)&&!state.paused;if(running)seconds+=dt;
     ctx.setTransform(backingX,0,0,backingY,0,0);
-    selectVenue(state);background(state);roomLayers();ctx.save();ctx.translate(Math.round(offsetX),offsetY);ctx.imageSmoothingEnabled=false;const decor=seasonal.get(ownerVenue(state.owner).key);drawSeasonalLayer(ctx,decor?.wall);endedStage(ctx,state);stageLights(state);drawWallWaves(state);const airborne=paper(state,running?dt:0);
+    selectVenue(state);background(state);roomLayers();ctx.save();ctx.translate(Math.round(offsetX),offsetY);ctx.imageSmoothingEnabled=false;const decor=seasonal.get(ownerVenue(state.owner).key);drawSeasonalLayer(ctx,decor?.wall,now);endedStage(ctx,state);stageLights(state);drawWallWaves(state);const airborne=paper(state,running?dt:0);
     const drawables=occluders.filter(layer=>!layer.actors?.length).map(layer=>({depth:layer.depth,draw:()=>drawLayer(layer,state)}));
     for(const prop of propLayers)drawables.push({depth:prop.depth,draw:()=>drawProp(ctx,prop)});
-    if(decor?.tree)drawables.push({depth:decor.tree.depth,draw:()=>drawSeasonalLayer(ctx,decor.tree)});
+    if(decor?.tree)drawables.push({depth:decor.tree.depth,draw:()=>drawSeasonalLayer(ctx,decor.tree,now)});
     for(const feature of pixelVenueFeatures(state)){
       if(feature.arrangement){
         for(const placement of feature.placements)drawables.push({depth:placement.depth,draw:()=>drawPetUpgrade(ctx,feature,placement)});
