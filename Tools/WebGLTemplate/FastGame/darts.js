@@ -129,7 +129,7 @@ function npcTarget(remaining) {
   return [x+(Math.random()-.5)*2*scatter,y+(Math.random()-.5)*2*scatter];
 }
 
-export function createDarts({host,onClose,language,handSrc,releaseHandSrc,silent=false,onPlayerThrow}={}) {
+export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
   if (!host||!host.ownerDocument) throw new TypeError('Darts requires a mounted host');
   const doc=host.ownerDocument,win=doc.defaultView;
   const layer=doc.createElement('div');
@@ -235,7 +235,6 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc,silent
     } catch (_) {}
   }
   function readyAudio() {
-    if(silent)return;
     const Audio=win.AudioContext||win.webkitAudioContext;
     try {if (!ctx&&Audio) ctx=new Audio(); if (ctx&&ctx.state==='suspended') ctx.resume().catch(()=>{});} catch (_) {}
   }
@@ -309,7 +308,6 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc,silent
       const prev=match.turn;
       const registered=applyDart(match,shot);
       points.push({xy,shot,actor,rotation:straight});
-      if(actor===0)onPlayerThrow?.(shot);
       if (points.length>6) points.shift();
       status=registered.bust?t.bust:(shot.code==='MISS'?t.miss:shot.code+'  -'+shot.points);
       showImpact(aim,xy);

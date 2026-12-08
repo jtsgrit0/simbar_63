@@ -30,7 +30,7 @@ try{
   const [[female,ff,pet,seoul,venue],migration,,,[spriteMeta,venueMeta,ffVenueMeta,freebirdVenueMeta,bandModels,festivalModels,inspectionModels,venueFeatureModels],atlases,venueImages,propImages,bandAtlases,festivalAtlases,backdropImages,[inspectors,venueFeatures]]=await Promise.all([images,identity,font,iconImages,descriptors,atlasImages,venues,props,bandImages,festivalImages,backdrops,featureImages]);
   const webProgress=['http:','https:'].includes(location.protocol);
   const progressStore=webProgress?await openProgressStore():null;
-  const app=await startGame({root:stage,progressStore,enableGuestVisit:shell.dataset.guestVisit==='true',assetsBase:new URL('art/',import.meta.url).href,assets:{female,ff,pet,seoul,venue,venues:venueImages,backdrops:backdropImages,propImages,bandModels,bandAtlases,festivalModels,festivalAtlases,inspectors,inspectionModels,venueFeatures,venueFeatureModels,venueMetas:{ff:ffVenueMeta,freebird:freebirdVenueMeta},sprites:atlases.animation,atlases,spriteMeta,venueMeta}});
+  const app=await startGame({root:stage,progressStore,assetsBase:new URL('art/',import.meta.url).href,assets:{female,ff,pet,seoul,venue,venues:venueImages,backdrops:backdropImages,propImages,bandModels,bandAtlases,festivalModels,festivalAtlases,inspectors,inspectionModels,venueFeatures,venueFeatureModels,venueMetas:{ff:ffVenueMeta,freebird:freebirdVenueMeta},sprites:atlases.animation,atlases,spriteMeta,venueMeta}});
   window.simbarApplication=app;
   migration.pending?.then(async r=>{
     if(!r.imported)return;
