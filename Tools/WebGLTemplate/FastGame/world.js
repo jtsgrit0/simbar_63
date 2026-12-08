@@ -4,6 +4,7 @@
 import {ownerVenue,PET_VIP_SEATS} from './owner-venues.js';
 import {audienceIdentity,authoredFrame,drawWholePatron,drawVipSeatedPatron} from './patron-models.js';
 import {menuForOwner} from './petsounds-menu.js';
+import {createSeasonalDecor,drawSeasonalLayer} from './seasonal-decor.js';
 import {performingRoster,performingFrame,bandPerformanceProfile,fictionalStageLights} from './band-models.js';
 const REF_W=960,REF_H=558,ORTHO=8.4;
 const EYE=[13,21,-25],LOOK=[0,1.45,.15];
@@ -364,6 +365,7 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
   if(!assets.spriteMeta.atlases&&!ready(assets.sprites))throw new Error('The pixel character artwork must finish loading before the game starts.');
   for(const key of Object.keys(assets.spriteMeta.atlases||{}))if(!ready(assets.atlases?.[key]))throw new Error('The '+key+' character atlas must finish loading before the game starts.');
   const originalVenue=assets.venue,originalVenueMeta=assets.venueMeta;
+  const seasonal=createSeasonalDecor(canvas.ownerDocument);
   const selectVenue=state=>{const key=ownerVenue(state.owner).key;assets.venue=assets.venues?.[key]||originalVenue;assets.venueMeta=assets.venueMetas?.[key]||originalVenueMeta;};
   const particles=[],seenEffects=new Set();
   let width=960,height=558,backingX=1,backingY=1,offsetX=0,offsetY=0,cssW=960,cssH=558,last=null,seconds=0,night=null,observedFloor,city=null,citySource=null,cityVenue=null,cityCover=null,cityX=null,cityY=null,occluders=[],propLayers=[],plate=null,layerMeta=null,destroyed=false;
@@ -890,9 +892,10 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
   function render(timestamp,state=getState()){
     if(destroyed)return;state=state||{};const now=finite(timestamp,performance.now()),dt=last==null?0:clamp((now-last)/1000,0,.1);last=now;const running=['playing','closing'].includes(state.phase)&&!state.paused;if(running)seconds+=dt;
     ctx.setTransform(backingX,0,0,backingY,0,0);
-    selectVenue(state);background(state);roomLayers();ctx.save();ctx.translate(Math.round(offsetX),offsetY);ctx.imageSmoothingEnabled=false;endedStage(ctx,state);stageLights(state);drawWallWaves(state);const airborne=paper(state,running?dt:0);
+    selectVenue(state);background(state);roomLayers();ctx.save();ctx.translate(Math.round(offsetX),offsetY);ctx.imageSmoothingEnabled=false;const decor=seasonal.get(ownerVenue(state.owner).key);drawSeasonalLayer(ctx,decor?.wall);endedStage(ctx,state);stageLights(state);drawWallWaves(state);const airborne=paper(state,running?dt:0);
     const drawables=occluders.filter(layer=>!layer.actors?.length).map(layer=>({depth:layer.depth,draw:()=>drawLayer(layer,state)}));
     for(const prop of propLayers)drawables.push({depth:prop.depth,draw:()=>drawProp(ctx,prop)});
+    if(decor?.tree)drawables.push({depth:decor.tree.depth,draw:()=>drawSeasonalLayer(ctx,decor.tree)});
     for(const feature of pixelVenueFeatures(state)){
       if(feature.arrangement){
         for(const placement of feature.placements)drawables.push({depth:placement.depth,draw:()=>drawPetUpgrade(ctx,feature,placement)});
@@ -911,7 +914,10 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
     const w=target.canvas.width,h=target.canvas.height,scale=Math.min((w-8)/REF_W,(h-8)/REF_H),left=(w-REF_W*scale)/2,top=(h-REF_H*scale)/2;
     target.imageSmoothingEnabled=false;target.fillStyle='#1e2632';target.fillRect(0,0,w,h);
     target.drawImage(assets.venue,Math.round(left),Math.round(top),Math.round(REF_W*scale),Math.round(REF_H*scale));
-    target.save();target.translate(left,top);target.scale(scale,scale);for(const prop of propLayers)drawProp(target,prop);for(const feature of pixelVenueFeatures(state)){if(feature.arrangement){for(const placement of feature.placements)drawPetUpgrade(target,feature,placement);}else drawFeature(target,feature);}albumCover(target,state);endedStage(target,state);target.restore();
+    target.save();target.translate(left,top);target.scale(scale,scale);const decor=seasonal.get(ownerVenue(state.owner).key);drawSeasonalLayer(target,decor?.wall);
+    const overviewLayers=propLayers.map(prop=>({depth:prop.depth,draw:()=>drawProp(target,prop)}));
+    if(decor?.tree)overviewLayers.push({depth:decor.tree.depth,draw:()=>drawSeasonalLayer(target,decor.tree)});
+    overviewLayers.sort((a,b)=>a.depth-b.depth);for(const layer of overviewLayers)layer.draw();for(const feature of pixelVenueFeatures(state)){if(feature.arrangement){for(const placement of feature.placements)drawPetUpgrade(target,feature,placement);}else drawFeature(target,feature);}albumCover(target,state);endedStage(target,state);target.restore();
     const models=modelRoster(state);
     for(const actor of state.actors||[]){
       if(actor.visible===false||models.length&&actor.role==='band')continue;
