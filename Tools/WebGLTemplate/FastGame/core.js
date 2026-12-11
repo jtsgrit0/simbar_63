@@ -477,8 +477,10 @@ export class SimBarGame{
         j.showcaseLineup=lineup;j.showcaseSelection=selection;
         this._newNight();break;
       }
-      case'menuItem':if(!this.menuEntry(p.item))return this._done(false,'unavailable');this.selectedItem=p.item;if(this.pauseReason==='menu'){this.paused=false;this.pauseReason='';}r=this._startPour(this.selectedItem);break;
-      case'prepare':r=this._startPour(this.orders[0]?.item??this.selectedItem);break;
+      case'menuItem':
+        if(this.owner===2){r=this._startPour(p.item,{instant:true,orderId:p.orderId});break;}
+        if(!this.menuEntry(p.item))return this._done(false,'unavailable');this.selectedItem=p.item;if(this.pauseReason==='menu'){this.paused=false;this.pauseReason='';}r=this._startPour(this.selectedItem);break;
+      case'prepare':if(this.owner===2)return this._done(false,'unavailable');r=this._startPour(this.orders[0]?.item??this.selectedItem);break;
       case'pourStop':r=this._stopPour(p.stamp);break;
       case'hire':case'upgrade':case'event':case'payDebt':r=this._manage(type,idx);if(!r.success)this._say(...(messages[r.code]||messages.unavailable));break;
       case'quick':r=this._quick(+p.kind);break;
@@ -745,10 +747,15 @@ export class SimBarGame{
     for(const a of this.actors.filter(a=>this._orderGuest(a))){const i=this.orders.findIndex(o=>o.id===a.id);if(i>=0){const goal=slots[Math.min(i,6)];if(a.action!=='queue'||Math.hypot(a.targetX-goal.x,a.targetZ-goal.z)>.1||!a._path?.length&&distance(a,goal)>.2){a.action='queue';setRoute(a,goal,this.actors);}}
       else if(a.action==='queue'){a.action='return';setRoute(a,point(a.homeX,a.homeZ),this.actors);}}
   }
-  _startPour(item){
+  _startPour(item,instant=null){
     if(!this.playing||this.paused||this.pour||this._inputGuard>0)return{success:false,code:'unavailable'};
     const front=this.orders[0];if(!front){this._say('아직 주문이 없어요. 공연을 즐겨 보세요!','No orders yet. Enjoy the set!');return{success:false,code:'no_orders'};}
+    if(instant&&front.id!==instant.orderId)return{success:false,code:'stale_order'};
     if(front.item!==item){this._feedbackDisappointment(front.id,'wrong-item',.35);this._mistake();this._inputGuard=.15;this._say('손님의 주문과 다른 메뉴예요.','That is not the guest’s order.');return{success:false,code:'wrong_item'};}
+    if(instant){
+      this.selectedItem=item;this._inputGuard=.15;this.lastQuality=.65;
+      return this._serve(item,false,.65,{petDirect:true});
+    }
     this.pour={item,elapsed:0,duration:POUR_DURATION,remaining:POUR_DURATION,marker:POUR_START,target:.65+Math.sin(this.state.pours*.87+item*2.1)*.1,perfectWidth:this.journey.challenge?.09:.16,goodWidth:this.journey.challenge?.28:.4,orderId:front.id};this._inputGuard=.12;return{success:true,code:'pour_started'};
   }
   _stopPour(stamp){
@@ -764,16 +771,16 @@ export class SimBarGame{
   _mistake(){const j=this.journey;j.mistakes++;j.combo=0;j.manualStreak=0;j.feverSeconds=0;j.feverCharge=0;}
   _serve(item,automatic,quality,context=null){
     const o=this.orders[0],s=this.state,j=this.journey,entry=this.menuEntry(item);if(!entry||!o||o.item!==item||!this.playing||this.paused)return{success:false,code:'wrong_item'};
-    const viewService=context?.viewService===true;
+    const viewService=context?.viewService===true,petDirect=context?.petDirect===true&&this.owner===2&&!automatic;
     if(viewService&&(!this.viewServiceActive||context.order!==o||!automatic||this.pour))return{success:false,code:'stale_order'};
     this.orders.shift();const qualityTip=automatic?1:quality>=.9?1.4:quality>=.5?1:0,revenue=1+s.upgrades[0]*.08+(s.activeEvent===0?.10:s.activeEvent===2?.15:0),tips=1+s.upgrades[1]*.1+(s.activeEvent===1?.4:s.activeEvent===2?.2:0);
     const show=Booking.isCampaign(j.booking)?Campaign.show(j.booking.showId):null,showTips=show?show.tipMultiplier*(this.showFavorites(show).includes(item)?1.2:1):1;
     const tip=viewService?0:round(entry.price*clamp(o.patience/30,0,1)*.45*tips*showTips*(j.feverSeconds>0?1.75:1)*qualityTip),sale=round(entry.price*revenue),income=tip+sale;
     s.money=clamp(s.money+income,0,1e9);s.fans+=automatic||quality>=.5?1+(!automatic&&quality>=.9?1:0):0;s.pours++;
     SpectatorFeedback.service(j.feedback,{guestId:o.id,item,quality,automatic,patience:o.patience,maxPatience:o.maxPatience,preferred:this.showFavorites(show).includes(item),crowdCount:this.festival.liveAttendance,capacity:Audience.capacity(this.owner)});this._refreshFeedback();
-    j.orders++;j.drinkIncome+=income;if(!automatic){if(quality<.5)this._mistake();else{j.combo++;j.bestCombo=Math.max(j.bestCombo,j.combo);if(quality>=.9)j.manualPerfects++;j.manualStreak++;let multiplier=1+Math.min(20,j.combo-1)*.05;if(j.feverSeconds>0)multiplier*=1.3;j.score+=round((70+130*quality)*multiplier);j.feverCharge=clamp(j.manualStreak/5,0,1);if(!j.feverSeconds&&j.manualStreak>=5&&s.performance>=.72){j.feverSeconds=12;j.manualStreak=0;j.feverCharge=0;}}}
+    j.orders++;j.drinkIncome+=income;if(!automatic){if(quality<.5)this._mistake();else{j.combo++;j.bestCombo=Math.max(j.bestCombo,j.combo);if(quality>=.9||petDirect)j.manualPerfects++;j.manualStreak++;let multiplier=1+Math.min(20,j.combo-1)*.05;if(j.feverSeconds>0)multiplier*=1.3;j.score+=round((70+130*quality)*multiplier);j.feverCharge=clamp(j.manualStreak/5,0,1);if(!j.feverSeconds&&j.manualStreak>=5&&s.performance>=.72){j.feverSeconds=12;j.manualStreak=0;j.feverCharge=0;}}}
     this._routeOrders();if(!show)this._createOrder(o.id);else if(!this.orders.length)this._requestTimer=Math.min(this._requestTimer,2*this.festival.orderMultiplier);
-    this._say((viewService?'감상모드 자동 서빙 · 팁 없음':automatic?'바 보조 서빙':quality>=.9?'완벽한 서빙!':quality>=.5?'잘 서빙했어요!':'타이밍을 놓쳤어요 — 팁 없음')+' +'+this.formatMoney(income),(viewService?'View-mode service · no tip':automatic?'Barback served':quality>=.9?'Perfect service!':quality>=.5?'Good service!':'Missed service — no tip')+' +'+this.formatMoney(income));return{success:true,code:viewService?'view_served':automatic?'auto_served':quality>=.9?'perfect':quality>=.5?'good':'miss',quality,income,...(viewService?{sale,tip,orderId:o.id}:{})};
+    if(!petDirect)this._say((viewService?'감상모드 자동 서빙 · 팁 없음':automatic?'바 보조 서빙':quality>=.9?'완벽한 서빙!':quality>=.5?'잘 서빙했어요!':'타이밍을 놓쳤어요 — 팁 없음')+' +'+this.formatMoney(income),(viewService?'View-mode service · no tip':automatic?'Barback served':quality>=.9?'Perfect service!':quality>=.5?'Good service!':'Missed service — no tip')+' +'+this.formatMoney(income));return{success:true,code:viewService?'view_served':automatic?'auto_served':quality>=.9?'perfect':quality>=.5?'good':'miss',quality,income,...(viewService?{sale,tip,orderId:o.id}:{})};
   }
   tick(dt){
     if(!Number.isFinite(dt)||dt<=0)return;dt=Math.min(dt,5);let remaining=dt;
