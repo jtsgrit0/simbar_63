@@ -152,7 +152,11 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   petCashLayer.className='pet-cash-effects';
   petCashLayer.setAttribute('aria-hidden','true');
   host.append(petCashLayer);
-  let petCashSales=0,petCashJourney=null,petCashSession=-1;
+  const petOrderAnnouncement=document.createElement('span');
+  petOrderAnnouncement.className='pet-order-sr';
+  petOrderAnnouncement.setAttribute('role','status');
+  host.append(petOrderAnnouncement);
+  let petCashSales=0,petCashJourney=null,petCashSession=-1,petCorrection=null;
   function resetPetCashSession(){
     if(petCashJourney===g.journey&&petCashSession===g.journey.session)return;
     petCashJourney=g.journey;petCashSession=g.journey.session;petCashSales=0;
@@ -163,15 +167,16 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     const notes=Math.min(petCashSales*4,20);
     return '<span class="pet-cash-vault" aria-hidden="true">'+Array.from({length:4},(_,pile)=>'<span class="pet-cash-pile">'+Array.from({length:Math.max(0,Math.ceil((notes-pile)/4))},(_,tier)=>'<i class="pet-cash-note" style="--tier:'+tier+'"></i>').join('')+'</span>').join('')+'</span>';
   }
-  function petCashFlight(source){
+  function petCashFlight(source,destination=null,loss=false){
     if(!source||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-    const to=host.querySelector('.pet-cash-vault')?.getBoundingClientRect();
+    const to=destination||host.querySelector('.pet-cash-vault')?.getBoundingClientRect();
     if(!to)return;
     const box=host.getBoundingClientRect();
-    while(petCashLayer.childElementCount>10)petCashLayer.firstElementChild.remove();
-    for(let i=0;i<10;i++){
+    const current=[...petCashLayer.querySelectorAll('.pet-cash-fly')];
+    while(current.length>10)current.shift().remove();
+    for(let i=0;i<(loss?6:10);i++){
       const note=document.createElement('i');
-      note.className='pet-cash-fly';
+      note.className=loss?'pet-cash-fly pet-cash-debit':'pet-cash-fly';
       note.style.left=(source.left+source.width/2-box.left)+'px';
       note.style.top=(source.top+source.height/2-box.top)+'px';
       note.style.setProperty('--arc',((i*19)%89-44)+'px');
@@ -185,6 +190,31 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     }
   }
 
+  function showPetWaste(item,loss){
+    resetPetCashSession();
+    const dish=g.menuEntry(item),vault=host.querySelector('.pet-cash-vault')?.getBoundingClientRect();
+    if(!dish||!vault)return;
+    const bounds=host.getBoundingClientRect();
+    const point=world.worldToScreen(-5.2,-2.7,1.15);
+    for(const node of petCashLayer.querySelectorAll('.pet-waste-tray,.pet-waste-loss'))node.remove();
+    const tray=document.createElement('div');
+    tray.className='pet-waste-tray';
+    tray.style.left=Math.max(66,Math.min(bounds.width-66,point.x))+'px';
+    tray.style.top=Math.max(72,Math.min(bounds.height-110,point.y))+'px';
+    tray.innerHTML='<span class="pet-waste-plate"><svg aria-hidden="true" viewBox="0 0 24 24">'+pourIconShapes[pourIconKind(dish)]+'</svg></span><span class="pet-waste-dish"><small>'+t('MADE BY MISTAKE',"\uc798\ubabb \ub9cc\ub4e0 \uba54\ub274")+'</small><b>'+esc(name(dish))+'</b></span>';
+    petCashLayer.append(tray);
+    if(loss>0){
+      const debit=document.createElement('div');
+      debit.className='pet-waste-loss';
+      debit.textContent='\u2212'+money(loss);
+      debit.style.left=Math.max(44,Math.min(bounds.width-44,vault.left+vault.width/2-bounds.left))+'px';
+      debit.style.top=(vault.bottom-bounds.top+8)+'px';
+      petCashLayer.append(debit);
+      petCashFlight(vault,tray.querySelector('.pet-waste-plate').getBoundingClientRect(),true);
+      setTimeout(()=>debit.remove(),2100);
+    }
+    setTimeout(()=>tray.remove(),2300);
+  }
   const canvas=host.querySelector('canvas'),hudRoot=host.querySelector('.venue-ui'),ref=host.querySelector('.reference-ui'),css=host.querySelector('.css-layer');
   const ui={menu:null,opPage:0,mode:g.journey.challenge,floorOpen:false,wasPaused:false,liveTab:'festival',questsOpen:false,pendingService:false,petMenuOpen:false,petMenuGroup:'main'};
   const viewMode=createViewMode({host,hudRoot,cssRoot:css});
@@ -547,11 +577,21 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   const pourIconShapes=Object.freeze({beer:'<path fill="#f6be54" d="M4 7h10v11H4z"/><path fill="#ffe4ac" d="M4 4h3V2h5v2h3v5h-3V7H4z"/><path fill="#efaa42" d="M7 9h2v7H7z"/><path fill="#ffe4ac" d="M14 8h4v2h1v4h-2v2h-3v-2h3v-4h-3z"/><path fill="#e78b33" d="M4 17h10v2H4z"/>',cocktail:'<path fill="#d8e5f1" d="M3 5h14v2h-2v2h-2v2h-2v5h4v2H5v-2h4v-5H7V9H5V7H3z"/><path fill="#fc8ca3" d="M6 7h8v1h-2v2H8V8H6z"/><path fill="#ffb77e" d="M14 2h4v1h1v3h-2V4h-3z"/>',food:'<path fill="#eea047" d="M2 9h16v1h1v2H1v-2h1z"/><path fill="#ffd78c" d="M2 13h16l-2 3H4zM7 17h6v2H7z"/><path fill="#ffebc1" d="M5 8V5h2V2h2v4H7v2zm6 0V5h2V2h2v4h-2v2z"/>',soft:'<path fill="#8de5d4" d="M5 7h11l-2 12H7z"/><path fill="#d4fbf5" d="M10 7l2-6h5v2h-4l-2 4z"/><path fill="#44b4ae" d="M7 11h7l-1 6H8z"/>'});
   const pourIconKind=item=>item.isFood||['set','main','half','side'].includes(item.group)?'food':['draft','bottle'].includes(item.group)?'beer':['zeroBeer','zeroCocktail'].includes(item.group)?'soft':'cocktail';
   function pourMarkup(){const p=g.pour;if(!p)return '';const item=g.menuEntry(p.item),dish=name(item),icon=pourIconKind(item);return `<section class="pour-ref bottom-service-dock" role="dialog" aria-modal="false" aria-label="${t('Prepare the order','주문 준비')}"><div class="pour-details"><div class="pour-head"><span class="pour-menu-badge" title="${esc(dish)}"><svg class="pour-menu-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false" data-pour-kind="${icon}">${pourIconShapes[icon]}</svg><span class="pour-menu-name">${esc(dish)}</span></span><b data-bind="pourClock"></b></div></div><div class="pour-controls"><div class="pour-line"><div class="pour-track" data-action="pourStop" role="button" tabindex="0" aria-label="${t('Stop pour','따르기 멈춤')}"><i class="pour-good" style="left:${p.target*100}%;width:${p.goodWidth*100}%"></i><i class="pour-perfect" style="left:${p.target*100}%;width:${p.perfectWidth*100}%"></i><i class="pour-cursor" data-pour-cursor aria-hidden="true" style="transform:translate3d(${p.marker*100}%,0,0)"></i></div>${button('pourStop',t('STOP','멈춤'),{},'class="pour-stop"')}</div></div></section>`;}
-  function managerMarkup(manager){
+  function managerMarkup(manager,correction=false){
     if(!manager)return '';
-    return `<aside class="pet-order-manager" data-mood="${manager.mood}" aria-label="${t('Pet Sounds floor manager','펫사운즈 홀 매니저')}"><img src="${esc(asset('manager/'+manager.mood+'.png'))}" width="84" height="84" alt="" draggable="false"><span class="pet-manager-line">${esc(manager.line)}</span></aside>`;
+    return `<aside class="pet-order-manager" data-mood="${manager.mood}" aria-label="${t('Pet Sounds floor manager','펫사운즈 홀 매니저')}"><img src="${esc(asset('manager/'+manager.mood+'.png'))}" width="84" height="84" alt="" draggable="false"><div class="pet-manager-copy"><small>${t('FLOOR MANAGER','\ud640 \ub9e4\ub2c8\uc800')}</small><span class="pet-manager-line">${esc(manager.line)}</span></div></aside>`;
   }
   const petOrderSets=new WeakMap();
+  function getPetCorrection(order){
+    return g.owner===2&&order&&petCorrection?.order===order&&performance.now()<petCorrection.until?petCorrection:null;
+  }
+  function petCorrectionText(correction,manager){
+    const requested=name(g.menuEntry(correction.requested));
+    if(!manager)return t('Guest order: ',"\uc190\ub2d8 \uc8fc\ubb38: ")+requested;
+    return correction.wasted?
+      t('Oops, I made the wrong one. The guest ordered ',"\uc557, \uc798\ubabb \ub9cc\ub4e4\uc5c8\ub124. \uc190\ub2d8 \uc8fc\ubb38\uc740 ")+requested+t('.','!'):
+      t('Oops! This guest ordered ',"\uc557, \uc774 \uc190\ub2d8 \uc8fc\ubb38\uc740 ")+requested+t('!',"\uc600\uc5b4!");
+  }
   function petOrderPreview(order){
     const all=g.activeMenu.filter(row=>g.menuEntry(row.index));
     const sample=()=>{
@@ -568,7 +608,11 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     };
     if(order&&!petOrderSets.has(order))petOrderSets.set(order,sample());
     const choices=order?petOrderSets.get(order):sample();
-    return `<section class="pet-three-preview" id="order-dialog" role="dialog" aria-modal="false" aria-label="${t('Guest order','\uc190\ub2d8 \uc8fc\ubb38')}"><div class="pet-three-head"><span>${t('ORDER','\uc8fc\ubb38')}</span><strong>${order?esc(name(g.menuEntry(order.item))):t('No orders yet','\uc544\uc9c1 \uc8fc\ubb38\uc774 \uc5c6\uc5b4\uc694')}</strong>${button('ui:close','&#215;',{},'class="pet-three-x" aria-label="'+t('Close orders','\uc8fc\ubb38 \ub2eb\uae30')+'"')}</div><div class="pet-three-row">${choices.map(row=>button('menuItem',`<span>${esc(name(row))}</span><b>${esc(money(row.price))}</b>`,{item:row.index,orderId:order?.id},order?'':'disabled')).join('')}</div></section>`;
+    const correction=getPetCorrection(order);
+    const manager=petOrderManager(g,true);
+    const message=correction?petCorrectionText(correction,manager):'';
+    const portrait=manager&&correction?{mood:'embarrassed',line:message}:manager;
+    return `<section class="pet-three-preview${manager?' has-floor-manager':''}" id="order-dialog" role="dialog" aria-modal="false" aria-label="${t('Guest order','\uc190\ub2d8 \uc8fc\ubb38')}">${managerMarkup(portrait)}${!portrait&&correction?'<p class="pet-order-inline-hint">'+esc(message)+'</p>':''}<div class="pet-three-head"><span>${t('ORDER','\uc8fc\ubb38')}</span><strong>${order?esc(name(g.menuEntry(order.item))):t('No orders yet','\uc544\uc9c1 \uc8fc\ubb38\uc774 \uc5c6\uc5b4\uc694')}</strong>${button('ui:close','&#215;',{},'class="pet-three-x" aria-label="'+t('Close orders','\uc8fc\ubb38 \ub2eb\uae30')+'"')}</div><div class="pet-three-row">${choices.map(row=>button('menuItem',`<span>${esc(name(row))}</span><b>${esc(money(row.price))}</b>`,{item:row.index,orderId:order?.id},(!order?'disabled ':'')+(correction?.item===row.index?'class="pet-order-wrong" data-pet-warning="'+correction.serial+'"':''))).join('')}</div></section>`;
   }
   function service(){const o=g.orders[0];if(o)announcedOrders.add(o);if(g.owner===2)return petOrderPreview(o);const manager=petOrderManager(g);return `<div class="order-dialog-shade bottom-service-dock"><section class="order-dialog bottom-order-dialog${g.owner===2?' pet-order-compact pet-order-detached':''}" id="order-dialog" role="dialog" aria-modal="false" aria-label="${t('Guest order','손님 주문')}"><div class="order-summary${manager?' with-pet-manager':''}">${managerMarkup(manager)}<span class="order-guest">${o?esc(o.name):t('Enjoy the show','공연을 즐겨 주세요')}</span><strong class="order-request">${o?esc(name(g.menuEntry(o.item))):t('No open orders','아직 주문이 없어요')}</strong><span class="order-patience" data-bind="frontPatience"></span></div><div class="order-dialog-actions">${g.owner===2?button('ui:petCatalog',t('MENU','메뉴 보기'),{},'class="pet-menu-open"'):''}${button('prepare',mobileSettlement.matches?t('PREPARE ORDER','\uc8fc\ubb38 \uc900\ube44'):t('PREPARE ORDER / E','주문 준비 / E'),{},o?'':'disabled')}${button('ui:close',t('RETURN TO VENUE','공연장 복귀'),{},'class="order-return"')}</div></section></div>`;}
   function petCatalog(){
@@ -611,7 +655,9 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     const petScroll=css.querySelector('.pet-catalog-scroll')?.scrollTop||0;
     host.dataset.phase=g.phase;
     const orderDialogWasOpen=!!css.querySelector('#order-dialog');
-    const focused=hudRoot.contains(document.activeElement)?document.activeElement:null,focusAction=focused?.dataset.action,focusPayload=focused?.dataset.payload;
+    const active=document.activeElement;
+    const petFocus=active?.closest?.('.pet-three-preview')&&css.contains(active);
+    const focused=hudRoot.contains(active)||petFocus?active:null,focusAction=focused?.dataset.action,focusPayload=focused?.dataset.payload;
     for(const [tab,selector] of [['festival','.festival-actions'],['music','.track-list']]){const list=hudRoot.querySelector(selector);if(list)consoleScroll[tab]=list.scrollTop;}
     hudRoot.innerHTML=hud();
     for(const [tab,selector] of [['festival','.festival-actions'],['music','.track-list']]){const list=hudRoot.querySelector(selector);if(list)list.scrollTop=consoleScroll[tab];}
@@ -625,7 +671,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     pourAnimation?.cancel();pourAnimation=null;
     pourCursor=css.querySelector('[data-pour-cursor]');syncPourMotion();
     viewMode.onHUDRendered();
-    if(focusAction){const replacement=[...hudRoot.querySelectorAll('button[data-action]')].find(node=>node.dataset.action===focusAction&&node.dataset.payload===focusPayload);replacement?.focus({preventScroll:true});}
+    if(focusAction){const replacement=[...(petFocus?css:hudRoot).querySelectorAll('button[data-action]')].find(node=>node.dataset.action===focusAction&&node.dataset.payload===focusPayload);replacement?.focus({preventScroll:true});}
     if(ui.menu==='service'&&!orderDialogWasOpen&&!orientationBlocked)(css.querySelector('.pet-three-row button:not(:disabled)')||css.querySelector('.pet-three-x')||css.querySelector('.order-dialog-actions button[data-action="prepare"]:not(:disabled)')||css.querySelector('.order-dialog-actions button:not(:disabled)'))?.focus({preventScroll:true});
     dirty=false;
   }
@@ -802,8 +848,17 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   }if(g.owner===2&&action==='menuItem'){
     if(ui.menu!=='service'||!source)return;
     const anchor=source.getBoundingClientRect();
-    const result=run(action,p);
+    const order=g.orders[0],result=run(action,p);
+    if(!result.success&&result.code==='wrong_item'&&order&&g.orders[0]===order){
+      const stamp=performance.now();
+      petCorrection={order,item:result.item,requested:result.requested,wasted:result.wasted,until:stamp+(result.wasted?3600:2600),serial:Math.round(stamp)};
+      petOrderAnnouncement.textContent=petCorrectionText(petCorrection,petOrderManager(g,true))+
+        (result.loss>0?' '+t('Costs ',"\ucc28\uac10 ")+money(result.loss):'');
+      if(result.wasted)showPetWaste(result.item,result.loss);
+    }
     if(result.success){
+      petCorrection=null;
+      petOrderAnnouncement.textContent='';
       resetPetCashSession();
       if(result.income>0){petCashSales++;petCashFlight(anchor);}
       closeMenu();
@@ -842,7 +897,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     if(ui.pendingService||front&&!announcedOrders.has(front)){ui.pendingService=false;openMenu('service');}
   }
   function syncMusic(){if(!dartsActive&&!orientationBlocked&&!showcaseLineup().length&&['playing','closing','guide','results'].includes(g.phase)){music.sync();music.resumeContext();requestAlbum();}else music.suspend();}
-  const structure=()=>{const j=g.journey,p=j.booking,r=g.reaction;return JSON.stringify([g.phase,g.language,g.owner,g.paused,ui,j.guideStep,p?.deskVersion,p?.freewillSelected,p?.deskDoneMask,p?.showId,p?.ticketTier,p?.promotions,p?.campaignStage,p?.soundcheckMinutes,p?.entranceMusicChoice,p?.secondSetIntro,p?.encoreSeed,p?.encoreChoice,ui.menu==='service'&&!ui.petMenuOpen?petOrderManager(g)?.mood:null,j.completedNights,g.state.playlist,g.orders[0]?.id,g.orders[0]?.item,p?.venue,g.phase==='planning'?g.state.money:ui.menu==='operations'?g.state.money:0,g.state.staff,g.state.upgrades,g.state.activeEvent,g.state.wageDebt>0,!!g.pour,g.pour?.item,r?.activeKind,r?.activeStage,r?.cooldown>0,g.guestExitFinished,j.musicPaused,j.afterShow?.departureStarted,currentShowcaseBand()]);};
+  const structure=()=>{const j=g.journey,p=j.booking,r=g.reaction;return JSON.stringify([g.phase,g.language,g.owner,g.paused,ui,j.guideStep,p?.deskVersion,p?.freewillSelected,p?.deskDoneMask,p?.showId,p?.ticketTier,p?.promotions,p?.campaignStage,p?.soundcheckMinutes,p?.entranceMusicChoice,p?.secondSetIntro,p?.encoreSeed,p?.encoreChoice,ui.menu==='service'&&!ui.petMenuOpen?petOrderManager(g,true)?.mood:null,ui.menu==='service'?getPetCorrection(g.orders[0])?.serial:null,j.completedNights,g.state.playlist,g.orders[0]?.id,g.orders[0]?.item,p?.venue,g.phase==='planning'?g.state.money:ui.menu==='operations'?g.state.money:0,g.state.staff,g.state.upgrades,g.state.activeEvent,g.state.wageDebt>0,!!g.pour,g.pour?.item,r?.activeKind,r?.activeStage,r?.cooldown>0,g.guestExitFinished,j.musicPaused,j.afterShow?.departureStarted,currentShowcaseBand()]);};
   // Focus changes do not pause the venue or its music. Hidden tabs use a timer
   // for the same game rules, while visible windows keep smooth canvas frames.
   const frame=(now,dt,{hidden})=>{if(stopped)return;if(g.pour)syncPourMotion();g.setMusicPlaybackActive(music.playing);g.setViewServiceActive(viewMode.viewing&&g.playing);g.setViewClosingActive(viewMode.viewing&&g.closing);if(!orientationBlocked)g.tick(dt);if(!g.playing||g.paused||dartsActive||orientationBlocked||g.inspection.freezePerformers||!g.journey.festival.activeId)clearActionPresentation();warmRelevantPatrons();syncMusic();syncDayDeskMusic();if(previousPhase!==g.phase){if(dartsActive&&!g.playing){dartsController?.close();finishDarts(false);}if(g.phase==='results'&&['playing','closing','guide'].includes(previousPhase))freshSettlement=settlementKey();if(g.phase==='planning'){showcaseDesk.reset();}else showcaseDesk.close();if(!['playing','closing'].includes(g.phase)){viewMode.reset();g.setViewServiceActive(false);g.setViewClosingActive(false);viewReturnTab=null;}ui.menu=null;ui.floorOpen=false;previousPhase=g.phase;dirty=true;}maybeOrderPopup();const key=structure();if((dirty||key!==lastKey)&&!viewMode.transitioning){rebuild();lastKey=key;nextHud=0;}if(!hidden&&now>=nextHud)update();if(settlementNodes)syncSettlementMotion();if(!hidden)world.render(now,worldState());};

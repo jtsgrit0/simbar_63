@@ -751,7 +751,17 @@ export class SimBarGame{
     if(!this.playing||this.paused||this.pour||this._inputGuard>0)return{success:false,code:'unavailable'};
     const front=this.orders[0];if(!front){this._say('아직 주문이 없어요. 공연을 즐겨 보세요!','No orders yet. Enjoy the set!');return{success:false,code:'no_orders'};}
     if(instant&&front.id!==instant.orderId)return{success:false,code:'stale_order'};
-    if(front.item!==item){this._feedbackDisappointment(front.id,'wrong-item',.35);this._mistake();this._inputGuard=.15;this._say('손님의 주문과 다른 메뉴예요.','That is not the guest’s order.');return{success:false,code:'wrong_item'};}
+    const picked=instant?this.menuEntry(item):null;
+    if(instant&&!picked)return{success:false,code:'unavailable'};
+    if(front.item!==item){this._feedbackDisappointment(front.id,'wrong-item',.35);this._mistake();this._inputGuard=.15;
+      if(instant){
+        front.petOrderMistakes=Math.min(3,(front.petOrderMistakes||0)+1);
+        const wasted=front.petOrderMistakes===2;
+        const loss=wasted?Math.min(this.state.money,picked.price):0;
+        this.state.money-=loss;
+        return{success:false,code:'wrong_item',item,requested:front.item,wasted,loss};
+      }
+      this._say('손님의 주문과 다른 메뉴예요.','That is not the guest’s order.');return{success:false,code:'wrong_item'};}
     if(instant){
       this.selectedItem=item;this._inputGuard=.15;this.lastQuality=.65;
       return this._serve(item,false,.65,{petDirect:true});

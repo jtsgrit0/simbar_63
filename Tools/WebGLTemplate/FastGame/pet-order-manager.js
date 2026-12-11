@@ -10,11 +10,11 @@ const lines={
   embarrassed:['Oops, let’s check that again.','앗, 주문을 다시 확인해 볼게.'],
   determined:['One order at a time.','밀린 주문부터 하나씩 처리하자.']
 };
-export function petOrderManager(game){
+export function petOrderManager(game,ignoreOrderMistake=false){
   if(game.owner!==2||game.phase!=='playing'||game.state.staff[1]!==1||game.state.wageDebt)return null;
   const j=game.journey,order=game.orders[0],count=game.orders.length;
   const patience=order?.patience??Infinity;
-  const mood=game.lastResult?.code==='wrong_item'?'angry'
+  const mood=!ignoreOrderMistake&&game.lastResult?.code==='wrong_item'?'angry'
     :patience<9?'sad'
     :patience<26?'concerned'
     :game.lastResult?.code==='miss'?'embarrassed'
