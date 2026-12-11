@@ -971,3 +971,33 @@
 @media (hover:hover) and (pointer:fine){
  .fast-game .menu-ready-tile .menu-order-count {display:none}
 }
+
+.fast-game .reaction-card .reaction-tap-meter {
+  display:flex;align-items:center;gap:8px;grid-area:taps;
+  color:#ffe3aa;font-size:12px;font-weight:650;font-variant-numeric:tabular-nums;
+  line-height:16px;white-space:nowrap;pointer-events:none
+}
+.fast-game .reaction-tap-meter progress {
+  appearance:none;display:block;flex:1;min-width:0;width:100%;height:6px;border:0;
+  border-radius:5px;overflow:hidden;background:#344052;color:var(--reaction-accent)
+}
+.fast-game .reaction-tap-meter progress::-webkit-progress-bar {background:#344052;border-radius:5px}
+.fast-game .reaction-tap-meter progress::-webkit-progress-value {background:var(--reaction-accent);border-radius:5px}
+.fast-game .reaction-tap-meter progress::-moz-progress-bar {background:var(--reaction-accent);border-radius:5px}
+@media (orientation:landscape) and (pointer:coarse) and (hover:none) {
+  .fast-game .css-layer .reaction-card.guest-mission {
+    grid-template-areas:"title timer" "taps taps" "press press" "stage stage";
+  }
+  .fast-game .css-layer .reaction-card.guest-mission .reaction-count {display:none}
+}
+@media not all and (orientation:landscape) and (pointer:coarse) and (hover:none) {
+  .fast-game .css-layer .reaction-card.guest-mission:has(.reaction-tap-meter) {
+    display:grid;grid-template-areas:"press" "taps";grid-template-columns:max-content;
+    gap:2px
+  }
+  .fast-game .css-layer .reaction-card.guest-mission .reaction-press {grid-area:press}
+  .fast-game .css-layer .reaction-card.guest-mission .reaction-tap-meter {
+    min-height:23px;padding:0 10px 0 11px;border:1px solid #7b6952;
+    border-radius:6px;background:#101a2af5
+  }
+}
