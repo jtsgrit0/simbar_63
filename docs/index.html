@@ -99,7 +99,22 @@
   <link rel="preload" as="fetch" type="application/json" crossorigin href="FastGame/04689d21a325bf92/art/venue-features.json">
   <link rel="stylesheet" href="TemplateData/style.css?v=7085647e2162f83a">
   <link rel="stylesheet" href="FastGame/7381e960c2b24e50/style.css" data-fast-game-style>
-  <style>.loading-card .loading-logo{display:block;width:min(320px,70vw,56vh);height:auto;max-height:25vh;object-fit:contain;margin:0 auto 10px}.loading-card .loading-logo+p{margin:0}</style>
+  <style>
+    #loading-panel[hidden]{display:none}
+    #loading-panel{padding:0;container-type:size;overflow:hidden;background:#0b0917;color:#fff2e0}
+    .loading-card.loading-intro{position:relative;width:min(100%,calc(100vh * 16 / 9));aspect-ratio:16/9;isolation:isolate;container-type:inline-size}
+    @supports(width:1cqh){.loading-card.loading-intro{width:min(100cqw,177.7778cqh)}}
+    .loading-intro .loading-scene{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:-1}
+    .loading-intro .loading-logo{position:absolute;left:9.3125%;top:16.2222%;width:31.4375%;height:auto}
+    .loading-intro .loading-status{position:absolute;left:5%;width:40%;top:87.3%;margin:0;text-align:center;text-shadow:0 2px 3px #080611;white-space:nowrap}
+    .loading-intro .loading-status p{margin:0;font:600 clamp(11px,1.75cqw,28px)/1.16 system-ui,sans-serif}
+    .loading-intro .loading-status .loading-en{display:block;margin-top:.45cqw;color:#d6a286;font:500 clamp(7px,.88cqw,14px)/1 monospace;letter-spacing:.16em}
+    .loading-intro .loading-pulse{position:relative;display:block;overflow:hidden;width:13.2cqw;height:max(2px,.25cqw);margin:1.25cqw auto 0}
+    .loading-intro .loading-pulse,.loading-intro .loading-pulse:after{background:repeating-linear-gradient(90deg,#574052 0,#574052 72%,transparent 72%,transparent 100%) 0 0/1.1cqw 100% repeat-x}
+    .loading-intro .loading-pulse:after{content:"";position:absolute;inset:0 45% 0 0;background-image:repeating-linear-gradient(90deg,#ffde9f 0,#ffde9f 72%,transparent 72%,transparent 100%);animation:simbar-loading-pulse 1.4s ease-in-out infinite alternate}
+    @keyframes simbar-loading-pulse{from{transform:translateX(-62%);opacity:.65}to{transform:translateX(114%);opacity:1}}
+    @media(prefers-reduced-motion:reduce){.loading-intro .loading-pulse:after{animation:none;transform:translateX(40%)}}
+  </style>
   <script>window.simbarPlayerReady=new Promise((resolve,reject)=>{window.__simbarResolve=resolve;window.__simbarReject=reject});window.simbarPlayerReady.catch(()=>{});</script>
 </head>
 <body>
@@ -109,7 +124,13 @@
       <button id="fullscreen-button" type="button" aria-pressed="false" title="전체 화면 / Full screen" disabled><span aria-hidden="true">⛶</span> <span id="fullscreen-label">전체 화면 / Full screen</span></button>
     </header>
     <div id="game-stage">
-      <div id="loading-panel" role="status"><div class="loading-card"><img class="loading-logo" src="FastGame/05b3e568d246109a/art/branding/simbar-title-logo.png" width="570" height="218" alt="SIMBAR: Indie Live Club Tycoon" fetchpriority="high" draggable="false"><p>게임을 불러오는 중입니다. / Loading game…</p></div></div>
+      <div id="loading-panel" role="status" aria-live="polite">
+        <div class="loading-card loading-intro">
+          <img class="loading-scene" src="TemplateData/simbar-loading-live-v4.webp" width="1600" height="900" alt="" fetchpriority="high" draggable="false">
+          <img class="loading-logo" src="FastGame/05b3e568d246109a/art/branding/simbar-title-logo.png" width="570" height="218" alt="SIMBAR: Indie Live Club Tycoon" draggable="false">
+          <div class="loading-status"><p>&#44172;&#51076;&#51012; &#48520;&#47084;&#50724;&#45716; &#51473;&#51077;&#45768;&#45796;.</p><span class="loading-en" lang="en">LOADING GAME</span><span class="loading-pulse" aria-hidden="true"></span></div>
+        </div>
+      </div>
       <section id="error-panel" role="alert" hidden><div class="error-card"><h2>게임을 불러오지 못했습니다.</h2><p id="error-message"></p><button type="button" onclick="location.reload()">다시 시도 / Try again</button></div></section>
     </div>
     <noscript>게임을 실행하려면 JavaScript를 켜 주세요.</noscript>
