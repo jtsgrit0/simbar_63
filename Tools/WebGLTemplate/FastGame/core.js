@@ -1,3 +1,4 @@
+import {GOLDEN_BELL_BEER,sanitizeGoldenBell,startGoldenBellLedger,goldenBellCanRing,goldenBellCandidate,recordGoldenBell} from './golden-bell.js';
 import {catalog} from './catalog.js';
 import {sanitizeShowcase,normalizeShowcaseSelection} from './showcase.js';
 import {menuForOwner,menuEntriesForOwner,remapPetOrder} from './petsounds-menu.js';
@@ -51,7 +52,7 @@ const mixScheduleSeed=(seed,owner,day,session,kind)=>{
 };
 const defaults=()=>({version:1,money:650,fans:0,satisfaction:0,performance:0,clock:18,playlist:0,pours:0,staff:[0,0,0],upgrades:[0,0,0],wageTimer:60,wageDebt:0,
   activeEvent:-1,eventRemaining:0,eventStartPours:0,eventFanTimer:0,cooldowns:[0,0,0],completedEvents:0,autoServeTimer:12,promoterTimer:0,journeyJson:''});
-const newJourney=()=>({version:1,day:1,challenge:false,tutorialComplete:false,guideStep:0,guidePending:false,inProgress:false,session:0,settledSession:0,settlementPending:false,secondsLeft:180,guestNameSeed:0,crowdSeed:0,
+const newJourney=()=>({version:1,day:1,goldenBell:null,challenge:false,tutorialComplete:false,guideStep:0,guidePending:false,inProgress:false,session:0,settledSession:0,settlementPending:false,secondsLeft:180,guestNameSeed:0,crowdSeed:0,
   score:0,combo:0,bestCombo:0,manualPerfects:0,orders:0,mistakes:0,successfulEvents:0,manualStreak:0,feverSeconds:0,feverCharge:0,openingCash:650,drinkIncome:0,xp:0,bestScore:0,bestStars:0,completedNights:0,
   resultStars:0,resultServed:0,resultXP:0,resultBonus:0,resultProfit:0,resultNewRecord:false,booking:null,bookingCareer:Booking.newCareer(),dayOpeningCash:0,hasDayOpeningCash:false,resultTicketIncome:0,resultAttendance:0,
   floorMissions:Floor.newState(),floorClosing:false,afterShow:null,musicPauseSession:0,musicPaused:false,musicPauseIntent:false,resultFloorBonus:0,resultFloorTasks:0,resultTicketGross:0,resultArtistFee:0,campaignSecondSet:false,
@@ -99,6 +100,55 @@ export class SimBarGame{
     this._refreshFeedback();
     this.phase='lobby';this.paused=true;this.pauseReason='lobby';
     if(this.journey.settlementPending){this._settleNight();this.phase='lobby';this.paused=true;this.pauseReason='lobby';}
+  }
+  get goldenBellPresentation(){
+    const shown=this._goldenBellPresentation;
+    return shown?.journey===this.journey&&shown.session===this.journey.session&&shown.owner===this.owner&&shown.age<19?shown:null;
+  }
+  _goldenBellNight(){return this.journey.completedNights+1;}
+  _goldenBellRun(){
+    const j=this.journey;
+    if(!this._goldenBellRunState||this._goldenBellRunState.journey!==j||this._goldenBellRunState.session!==j.session){
+      j.goldenBell=startGoldenBellLedger(j.goldenBell,this.owner,this._goldenBellNight(),j.guestNameSeed||this._seed);
+      const level=this.state.performance;
+      this._goldenBellRunState={journey:j,session:j.session,peak:level,quiet:0,action:null};
+    }
+    return this._goldenBellRunState;
+  }
+  _tryGoldenBell(signal){
+    if(!this.playing||this.paused||this.viewServiceActive||this.inspection.freezePerformers)return null;
+    this._goldenBellRun();
+    const j=this.journey,state=j.goldenBell,night=this._goldenBellNight();
+    if(!goldenBellCanRing(state,night)||!goldenBellCandidate(this.owner,signal,!state.seen))return null;
+    const unit=this.activeMenu.find(item=>item.en===GOLDEN_BELL_BEER[this.owner])?.price;
+    const ids=this.actors.filter(a=>a.visible!==false&&(Audience.isAudience(a)||a.role==='assisted')&&
+      !['exit','escorted'].includes(a.action)&&a.drunkIncident!=='gone').map(a=>a.id);
+    const receipt=recordGoldenBell(state,this.owner,night,ids,unit,this.state.money);
+    if(!receipt)return null;
+    this.state.money+=receipt.income;
+    j.drinkIncome+=receipt.income;
+    this._goldenBellPresentation={...receipt,journey:j,owner:this.owner,session:j.session,age:0,actorIds:new Set(receipt.ids)};
+    this.save();
+    this._notify();
+    return receipt;
+  }
+  _goldenBellAction(id){
+    const run=this._goldenBellRun(),level=this.state.performance;
+    run.action={type:id,initial:level,before:run.peak,peak:level,quiet:run.quiet,late:this.journey.secondsLeft<=50};
+    run.quiet=0;
+  }
+  _goldenBellTick(dt){
+    const run=this._goldenBellRun(),level=this.state.performance,active=this.journey.festival.activeId;
+    run.peak=Math.max(level,run.peak);
+    if(run.action){
+      run.action.peak=Math.max(level,run.action.peak);
+      if(run.action.type!==active){
+        const finished=run.action;run.action=null;
+        if(!active)this._tryGoldenBell(finished);
+      }
+    }
+    if(!active)run.quiet+=dt;
+    else run.quiet=0;
   }
   get floor(){return this.journey.floorMissions;}
   get reaction(){return this.floor.reaction;}
@@ -342,6 +392,7 @@ export class SimBarGame{
   _sanitizeJourney(){
     const j=this.journey;j.petDeskHistory=LaterDesk.sanitizeHistory(j.petDeskHistory);j.version=1;j.day=int(j.day,1,9999);j.session=int(j.session);j.guestNameSeed=Number.isInteger(j.guestNameSeed)?j.guestNameSeed>>>0:0;j.crowdSeed=Number.isInteger(j.crowdSeed)?j.crowdSeed>>>0:0;j.settledSession=int(j.settledSession,0,j.session);j.secondsLeft=finite(j.secondsLeft,180,0,180);
     for(const key of ['score','combo','bestCombo','manualPerfects','orders','mistakes','successfulEvents','manualStreak','xp','bestScore','completedNights','resultServed','resultXP','resultBonus','resultTicketGross','resultArtistFee'])j[key]=int(j[key],0,1e8);
+    j.goldenBell=sanitizeGoldenBell(j.goldenBell,j.completedNights+1);
     j.bestCombo=Math.max(j.bestCombo,j.combo);j.orders=Math.max(j.orders,j.manualPerfects);j.guideStep=int(j.guideStep,0,2);j.feverSeconds=clamp(j.feverSeconds,0,12);j.feverCharge=clamp(j.feverCharge,0,1);j.resultStars=int(j.resultStars,0,3);j.bestStars=int(j.bestStars,0,3);
     j.openingCash=finite(j.openingCash,this.state.money,0,1e9);j.resultProfit=finite(j.resultProfit,0,-1e9,1e9);j.floorMissions={...Floor.newState(),...(j.floorMissions||{})};Floor.sanitize(j.floorMissions);
     j.floorMissions.guestIncident=sanitizeDrunkIncident(j.floorMissions.guestIncident);
@@ -561,6 +612,7 @@ export class SimBarGame{
     j.inspection=Inspection.create({session:j.session,day:j.day,owner:this.owner,seed:scheduleSeed===undefined?this._seed:mixScheduleSeed(scheduleSeed,this.owner,j.day,j.session,0x70617472),eventPlan});
     if(Booking.isCampaign(j.booking)){const tracks=this.metrics().allowedTracks;if(j.booking.showId==='double'||!tracks.includes(this.state.playlist))this.state.playlist=tracks[0]??0;}
     this.orders=[];this._buildActors();this._fillPetVipSeats(true);this._refreshFeedback();this.crew=[];this.escort=null;this.effects=[];this.pour=null;this._seedOrders(j.showcaseLineup?.length?undefined:Encore.effect(j.booking)?.item,!j.showcaseLineup?.length&&LaterDesk.enabled(j.booking));this._requestTimer=3*(j.challenge?.72:1.18)*this.metrics().orderIntervalMultiplier;
+    this._goldenBellRun();
     this.phase=j.guidePending?'guide':'playing';this.paused=j.guidePending;this.pauseReason=this.paused?'guide':'';this._say('영업 시작! 주문과 공연을 멋지게 운영해 보세요.','The show is open! Serve guests and keep the crowd glowing.');
   }
   _ensureReaction(scheduleSeed,eventPlan=null){if(!this.floor.reaction){const gameplaySeed=Math.floor(this._random()*0x7fffffff)||1;this.floor.reaction=Challenges.newState(scheduleSeed??gameplaySeed,180-this.journey.secondsLeft,eventPlan);}}
@@ -596,6 +648,7 @@ export class SimBarGame{
     const surf=id==='surf'?planCrowdSurf(this,eligible):null;
     if(formationAction(id)&&!plan||id==='surf'&&!surf.length)return{success:false,code:'unavailable'};
     const result=Festival.begin(state,id);if(!result.success)return result;
+    this._goldenBellAction(id);
     Festival.earnUnlocks(state,this.state.performance,180-this.journey.secondsLeft);
     state.venueOwner=this.owner;
     const definition=result.action,s=this.state,response=Festival.response(s.satisfaction,s.performance);
@@ -802,7 +855,10 @@ export class SimBarGame{
     s.money=clamp(s.money+income,0,1e9);s.fans+=automatic||quality>=.5?1+(!automatic&&quality>=.9?1:0):0;s.pours++;
     SpectatorFeedback.service(j.feedback,{guestId:o.id,item,quality,automatic,patience:o.patience,maxPatience:o.maxPatience,preferred:this.showFavorites(show).includes(item),crowdCount:this.festival.liveAttendance,capacity:Audience.capacity(this.owner)});this._refreshFeedback();
     j.orders++;j.drinkIncome+=income;if(!automatic){if(quality<.5)this._mistake();else{j.combo++;j.bestCombo=Math.max(j.bestCombo,j.combo);if(quality>=.9||directOrder)j.manualPerfects++;j.manualStreak++;let multiplier=1+Math.min(20,j.combo-1)*.05;if(j.feverSeconds>0)multiplier*=1.3;j.score+=round((70+130*quality)*multiplier);j.feverCharge=clamp(j.manualStreak/5,0,1);if(!j.feverSeconds&&j.manualStreak>=5&&s.performance>=.72){j.feverSeconds=12;j.manualStreak=0;j.feverCharge=0;}}}
-    this._routeOrders();if(!show)this._createOrder(o.id);else if(!this.orders.length)this._requestTimer=Math.min(this._requestTimer,2*this.festival.orderMultiplier);
+    const bellClear=!this.orders.length;
+    this._routeOrders();
+    if(this.owner===2&&!automatic&&quality>=.5&&bellClear)this._tryGoldenBell({type:'service',cleared:true,served:j.manualPerfects});
+    if(!show)this._createOrder(o.id);else if(!this.orders.length)this._requestTimer=Math.min(this._requestTimer,2*this.festival.orderMultiplier);
     if(!directOrder)this._say((viewService?'감상모드 자동 서빙 · 팁 없음':automatic?'바 보조 서빙':quality>=.9?'완벽한 서빙!':quality>=.5?'잘 서빙했어요!':'타이밍을 놓쳤어요 — 팁 없음')+' +'+this.formatMoney(income),(viewService?'View-mode service · no tip':automatic?'Barback served':quality>=.9?'Perfect service!':quality>=.5?'Good service!':'Missed service — no tip')+' +'+this.formatMoney(income));return{success:true,code:viewService?'view_served':automatic?'auto_served':quality>=.9?'perfect':quality>=.5?'good':'miss',quality,income,...(viewService?{sale,tip,orderId:o.id}:{})};
   }
   tick(dt){
@@ -828,6 +884,7 @@ export class SimBarGame{
     if(!this.playing)this.setViewServiceActive(false);
     if(!this.closing)this.setViewClosingActive(false);
     if(this._savingLobby||this.paused||(!this.playing&&!this.closing))return;if(this.progressStore){this._saveDirty=true;this._progressTick++;}this.elapsed+=dt;this._inputGuard=Math.max(0,this._inputGuard-dt);this._messageTimer-=dt;if(this._messageTimer<=0)this._message=['',''];
+    const shown=this.goldenBellPresentation;if(shown)shown.age+=dt;
     const j=this.journey,s=this.state;this.effects=this.effects.filter(e=>this.elapsed-e.time<8);
     const inspectionWasActive=this.inspection.active;
     this._inspectionTick(dt);const frozen=this.inspection.freezePerformers;
@@ -854,7 +911,7 @@ export class SimBarGame{
       if(!frozen)for(const o of this.orders)if(!this.pour||o.id!==this.pour.orderId)o.patience-=dt;
       if(this.orders[0]?.patience<=0&&!this.pour){const missed=this.orders.shift();this._feedbackDisappointment(missed.id,'timeout');s.fans=Math.max(0,s.fans-3);this._mistake();this._routeOrders();this._say('손님이 주문을 받지 못하고 떠났어요.','A guest left without their order.');}
     }
-    this._tickActors(dt);if(!frozen){tickDrunkIncident(this.floor.guestIncident,this.actors,dt);this._chairDanceTick(dt);this._ffIncidentTick(dt);}if(this.playing&&!frozen)this._feedbackTick(dt);if(this.closing&&!frozen)tickAfterShow(j.afterShow,this.actors,dt);
+    this._tickActors(dt);if(!frozen){tickDrunkIncident(this.floor.guestIncident,this.actors,dt);this._chairDanceTick(dt);this._ffIncidentTick(dt);}if(this.playing&&!frozen){this._feedbackTick(dt);this._goldenBellTick(dt);}if(this.closing&&!frozen)tickAfterShow(j.afterShow,this.actors,dt);
     if(this.closing&&this.farewellPending)this.act('farewellAck');
     if(!this.playing&&!this.closing)return;
     this._floorTick(dt);this._autosave+=dt;if(this._autosave>=3){this._autosave=0;this.save();}

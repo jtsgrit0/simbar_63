@@ -701,6 +701,28 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
       if(active&&pose.phoneLight&&full.clip!=='flash')drawPhoneLight(a,role,action,pose,size,state);
     }else if(atlas){const scale=size/atlas.sh,dw=entry.drawWidth||meta.drawWidth||atlas.sw*scale,dh=size,footX=entry.footX??meta.footX??atlas.sw/2,footY=entry.footY??meta.footY??atlas.sh,dx=Math.round(-footX*dw/atlas.sw),dy=Math.round(-footY*dh/atlas.sh);if(atlas.flip)ctx.scale(-1,1);if(active&&pose.festivalAction==='skank')drawSkankFrame(atlas,dx,dy,Math.round(dw),Math.round(dh),pose);else if(vipSeat)drawVipFallback(atlas,dx,dy,Math.round(dw),Math.round(dh),a.styleKey);else ctx.drawImage(atlas.sheet,atlas.sx,atlas.sy,atlas.sw,atlas.sh,dx,dy,Math.round(dw),Math.round(dh));if(active&&pose.phoneLight)drawPhoneLight(a,role,action,pose,size,state);}
     else throw new Error('No pixel character atlas entry for '+role);
+    const bell=state.goldenBell;
+    const bellPhase=bell?.actorIds?.has(a.id)?bell.age-3.04-(hash(a.id)%27)*.016:-1;
+    const ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
+    const bellLift=bellPhase<0?0:ease(bellPhase/.72)*(1-ease((bellPhase-4.26)/.55));
+    if(bellLift>0){
+      const lift=bellLift,side=(hash(a.id)%2)*2-1;
+      const shoulderY=role==='seated'?-17:-27;
+      const handX=Math.round(side*(11+3*lift)),handY=Math.round(shoulderY+5-24*lift);
+      ctx.save();
+      ctx.lineCap='round';ctx.lineJoin='round';
+      ctx.beginPath();ctx.moveTo(side*5,shoulderY);
+      ctx.lineTo(side*11,shoulderY+4-9*lift);ctx.lineTo(handX,handY);
+      ctx.strokeStyle='#221924';ctx.lineWidth=5;ctx.stroke();
+      ctx.strokeStyle='#d29d76';ctx.lineWidth=2.5;ctx.stroke();
+      const x=handX-4,y=handY-10;
+      const box=(color,dx,dy,w,h)=>{ctx.fillStyle=color;ctx.fillRect(x+dx,y+dy,w,h);};
+      box('#35212a',0,0,8,11);box('#35212a',7,3,4,6);
+      box('#fff0ba',1,1,6,2);box('#fee09c',1,3,6,7);
+      box('#f9b33d',2,4,5,5);box('#f88e2c',4,5,2,4);
+      box('#fff2c2',8,4,2,4);box('#fff6d0',2,4,1,4);
+      ctx.restore();
+    }
     ctx.restore();
     if(active&&pose.reach){
       const target=actorPoint(pose.reach);
