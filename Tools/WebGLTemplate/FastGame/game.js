@@ -170,11 +170,29 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     const notes=Math.min(petCashSales*4,20);
     return '<span class="pet-cash-vault" aria-hidden="true">'+Array.from({length:4},(_,pile)=>'<span class="pet-cash-pile">'+Array.from({length:Math.max(0,Math.ceil((notes-pile)/4))},(_,tier)=>'<i class="pet-cash-note" style="--tier:'+tier+'"></i>').join('')+'</span>').join('')+'</span>';
   }
+  function petCashLanding(layer,box,to){
+    layer.querySelector('.pet-cash-landing')?.remove();
+    const burst=document.createElement('span');
+    burst.className='pet-cash-landing';
+    burst.style.left=(to.left+to.width/2-box.left)+'px';
+    burst.style.top=(to.top+to.height/2-box.top)+'px';
+    [[-18,4],[-13,-12],[0,-16],[14,-10],[18,3]].forEach(([dx,dy],index)=>{
+      const dot=document.createElement('i');
+      dot.style.setProperty('--px',dx+'px');
+      dot.style.setProperty('--py',dy+'px');
+      dot.style.setProperty('--size',index===2?'7px':'5px');
+      burst.append(dot);
+    });
+    burst.addEventListener('animationend',()=>burst.remove(),{once:true});
+    setTimeout(()=>burst.remove(),1450);
+    layer.append(burst);
+  }
   function petCashFlight(source,destination=null,loss=false){
     if(!source||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     const to=destination||host.querySelector('.pet-cash-vault')?.getBoundingClientRect();
     if(!to)return;
     const box=host.getBoundingClientRect();
+    if(!loss)petCashLanding(petCashLayer,box,to);
     const current=[...petCashLayer.querySelectorAll('.pet-cash-fly')];
     while(current.length>10)current.shift().remove();
     for(let i=0;i<(loss?6:10);i++){

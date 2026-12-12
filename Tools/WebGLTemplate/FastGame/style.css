@@ -1052,6 +1052,25 @@
   width:24px;height:12px;box-shadow:0 1px 6px #161a10a8;
   animation:pet-cash-fly 1.04s cubic-bezier(.18,.62,.42,1) both;
 }
+.pet-cash-landing {
+  position:absolute;width:0;height:0;pointer-events:none;
+  animation:pet-cash-landing-life .42s linear 1.01s both;
+}
+.pet-cash-landing i {
+  position:absolute;display:block;width:var(--size);height:var(--size);
+  background:#ffe382;box-shadow:1px 1px #c98a42;
+  clip-path:polygon(40% 0,60% 0,60% 40%,100% 40%,100% 60%,60% 60%,60% 100%,40% 100%,40% 60%,0 60%,0 40%,40% 40%);
+  animation:pet-cash-landing-spark .42s steps(5,end) 1.01s both;
+}
+.pet-cash-landing i:nth-child(even){background:#fff5c8}
+@keyframes pet-cash-landing-life {from,to{opacity:1}}
+@keyframes pet-cash-landing-spark {
+  0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}
+  28%{opacity:1}
+  68%{opacity:1}
+  100%{opacity:0;transform:translate(calc(-50% + var(--px)),calc(-50% + var(--py))) scale(.85)}
+}
+@media(prefers-reduced-motion:reduce){.pet-cash-landing{display:none}}
 @keyframes pet-cash-fly {
   0%{opacity:0;transform:translate(-50%,-50%) rotate(0) scale(.75)}
   24%{opacity:1;transform:translate(var(--arc),-95px) rotate(var(--spin)) scale(1.14)}
