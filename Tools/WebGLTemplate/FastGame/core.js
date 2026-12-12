@@ -478,9 +478,9 @@ export class SimBarGame{
         this._newNight();break;
       }
       case'menuItem':
-        if(this.owner===1||this.owner===2){r=this._startPour(p.item,{instant:true,orderId:p.orderId});break;}
+        if(this.owner===0||this.owner===1||this.owner===2){r=this._startPour(p.item,{instant:true,orderId:p.orderId});break;}
         if(!this.menuEntry(p.item))return this._done(false,'unavailable');this.selectedItem=p.item;if(this.pauseReason==='menu'){this.paused=false;this.pauseReason='';}r=this._startPour(this.selectedItem);break;
-      case'prepare':if(this.owner===1||this.owner===2)return this._done(false,'unavailable');r=this._startPour(this.orders[0]?.item??this.selectedItem);break;
+      case'prepare':if(this.owner===0||this.owner===1||this.owner===2)return this._done(false,'unavailable');r=this._startPour(this.orders[0]?.item??this.selectedItem);break;
       case'pourStop':r=this._stopPour(p.stamp);break;
       case'hire':case'upgrade':case'event':case'payDebt':r=this._manage(type,idx);if(!r.success)this._say(...(messages[r.code]||messages.unavailable));break;
       case'quick':r=this._quick(+p.kind);break;
@@ -718,6 +718,12 @@ export class SimBarGame{
     this._viewServiceTimer=3;this._viewServiceOrder=this.orders[0]||null;
   }
   _orderItem(){
+    if(this.owner===0){
+      const menu=this.activeMenu,festival=this.journey.festival;
+      const pool=festival?.actionsUsed&&this._random()<Festival.modifiers(festival,this.state.satisfaction,this.state.performance).cocktailBoost
+        ?menu.filter(entry=>entry.icon==='highball'||entry.icon==='tequila'):menu;
+      return pool[Math.floor(this._random()*pool.length)].index;
+    }
     if(this.owner===1||this.owner===2){const menu=this.activeMenu;return menu[Math.floor(this._random()*menu.length)].index;}
     const festival=this.journey.festival;
     if(festival?.actionsUsed&&this._random()<Festival.modifiers(festival,this.state.satisfaction,this.state.performance).cocktailBoost)return this._random()<.5?0:1;
@@ -740,7 +746,7 @@ export class SimBarGame{
       }
       return;
     }
-    for(const [id,item]of[[1,0],[4,1],[8,2]])this._assignOrder('patron-'+id,this.owner===1||Booking.isCampaign(this.journey.booking)?this._orderItem():item);
+    for(const [id,item]of[[1,0],[4,1],[8,2]])this._assignOrder('patron-'+id,this.owner===0||this.owner===1||Booking.isCampaign(this.journey.booking)?this._orderItem():item);
   }
   _assignOrder(id,item){
     const a=this.actors.find(a=>a.id===id);if(!a||a.visible===false||a.drunkIncident||!this.menuEntry(item)||this.orders.some(o=>o.id===id))return;
@@ -760,7 +766,7 @@ export class SimBarGame{
     const picked=instant?this.menuEntry(item):null;
     if(instant&&!picked)return{success:false,code:'unavailable'};
     if(front.item!==item){this._feedbackDisappointment(front.id,'wrong-item',.35);this._mistake();this._inputGuard=.15;
-      if(instant&&this.owner===1)return{success:false,code:'wrong_item',item,requested:front.item,wasted:false,loss:0};
+      if(instant&&this.owner!==2)return{success:false,code:'wrong_item',item,requested:front.item,wasted:false,loss:0};
       if(instant){
         front.petOrderMistakes=Math.min(3,(front.petOrderMistakes||0)+1);
         const wasted=front.petOrderMistakes===2;
@@ -788,7 +794,7 @@ export class SimBarGame{
   _mistake(){const j=this.journey;j.mistakes++;j.combo=0;j.manualStreak=0;j.feverSeconds=0;j.feverCharge=0;}
   _serve(item,automatic,quality,context=null){
     const o=this.orders[0],s=this.state,j=this.journey,entry=this.menuEntry(item);if(!entry||!o||o.item!==item||!this.playing||this.paused)return{success:false,code:'wrong_item'};
-    const viewService=context?.viewService===true,directOrder=context?.directOrder===true&&(this.owner===1||this.owner===2)&&!automatic;
+    const viewService=context?.viewService===true,directOrder=context?.directOrder===true&&(this.owner===0||this.owner===1||this.owner===2)&&!automatic;
     if(viewService&&(!this.viewServiceActive||context.order!==o||!automatic||this.pour))return{success:false,code:'stale_order'};
     this.orders.shift();const qualityTip=automatic?1:quality>=.9?1.4:quality>=.5?1:0,revenue=1+s.upgrades[0]*.08+(s.activeEvent===0?.10:s.activeEvent===2?.15:0),tips=1+s.upgrades[1]*.1+(s.activeEvent===1?.4:s.activeEvent===2?.2:0);
     const show=Booking.isCampaign(j.booking)?Campaign.show(j.booking.showId):null,showTips=show?show.tipMultiplier*(this.showFavorites(show).includes(item)?1.2:1):1;
