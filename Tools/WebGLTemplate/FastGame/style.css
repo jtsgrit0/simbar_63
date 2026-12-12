@@ -1136,3 +1136,17 @@
 @media(prefers-reduced-motion:reduce){
  .fast-game .pet-three-row .pet-order-wrong{animation:none;outline:1px solid #f4a65a;outline-offset:-2px}
 }
+
+.ff-optical-lens{position:absolute;inset:0;width:100%;height:100%;z-index:11;pointer-events:none}
+.ff-safety-desk{position:absolute;z-index:45;left:clamp(8px,2vw,28px);top:46%;display:flex;flex-direction:column;align-items:flex-start;gap:5px;pointer-events:none;color:#fffae0}
+.ff-safety-desk[hidden],.ff-optical-lens[hidden],.ff-lens-read[hidden]{display:none!important}
+.ff-safety-desk button{pointer-events:auto;min-height:40px;background:#292333;color:#fff4cb;border:1px solid #d2af71;border-radius:9px;padding:6px 10px;font:inherit;font-size:clamp(11px,1.05vw,15px);font-weight:bold;cursor:pointer}
+.ff-safety-desk button:disabled{opacity:.55;cursor:default}
+.ff-safety-desk button:focus-visible{outline:2px solid white;outline-offset:2px}
+.ff-lens-read{display:grid;gap:5px;background:#14151ef4;border:1px solid #aa8d60;padding:9px;border-radius:8px;width:min(31vw,310px);white-space:normal}
+.ff-lens-read small,.ff-lens-read p{margin:0;font-size:clamp(10px,.9vw,14px);line-height:1.35}
+@media(max-height:450px){.ff-safety-desk{top:39%}.ff-lens-read{padding:5px}.ff-safety-desk button{min-height:35px}}
+
+.ff-menu-icon{vertical-align:-3px;margin-right:4px;image-rendering:pixelated;shape-rendering:crispEdges}
+.ff-reputation{color:#a7f8c7;white-space:nowrap;font-size:.72em}
+@media(max-width:740px){.ff-menu-icon{width:12px;height:12px;margin-right:2px}}

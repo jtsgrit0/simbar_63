@@ -29,7 +29,13 @@ for(const [group,,,rows] of groups)for(const [price,ko,en,noteKo,noteEn] of rows
 const petMenu=Object.freeze(items);
 const photoMenu=Object.freeze(petMenu.filter(Boolean));
 export const PET_SOUNDS_MENU_GROUPS=Object.freeze(groups.map(([id,ko,en])=>Object.freeze({id,ko,en})));
-export const menuEntriesForOwner=owner=>owner===2?photoMenu:catalog.drinks;
+export const menuEntriesForOwner=owner=>owner===2?photoMenu:owner===1?ffMenuForOrders:catalog.drinks;
 export const PET_CHICKEN_TENDERS=photoMenu.find(item=>item.en==='Chicken Tenders & Fries').index;
 export const remapPetOrder=(owner,index)=>owner===2&&index===5?PET_CHICKEN_TENDERS:index;
-export const menuForOwner=owner=>owner===2?petMenu:catalog.drinks;
+export const menuForOwner=owner=>owner===2?petMenu:owner===1?ffMenu:catalog.drinks;
+
+// Append-only IDs keep legacy saves and active orders readable.
+const ffReference = [[12,"\ub7fc \ucf55","Rum & Coke"],[12,"\uc9c4\ud1a0\ub2c9","Gin & Tonic"],[12,"\uc2a4\ud06c\ub8e8\ub4dc\ub77c\uc774\ubc84","Screwdriver"],[8,"\ubcd1\ub9e5\uc8fc","Bottled Beer"],[13,"\ud391\ud06c \uce75\ud14c\uc77c","Punk Cocktail"],[13,"\ub85c\ud070\ub864 \uce75\ud14c\uc77c","Rock N Roll Cocktail"]];
+const ffMenu = Object.freeze(catalog.drinks.concat(ffReference.map(([price,ko,en],i)=>
+  Object.freeze({index:catalog.drinks.length+i,price,ko,en,name:ko,nameEnglish:en,isFood:false}))));
+export const ffMenuForOrders = Object.freeze(ffMenu.slice(catalog.drinks.length));

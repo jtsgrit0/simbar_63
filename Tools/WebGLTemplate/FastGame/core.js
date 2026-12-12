@@ -17,7 +17,7 @@ import {ownerVenue,PETSOUNDS_STANDING_SPOTS,PET_VIP_SEATS,PETSOUNDS_DARTS_TARGET
 import {Floor,Challenges} from './floor.js';
 import {distance,walkable,reserved,setRoute,setCrowdRoute,move,FF_LAYOUT,FREEBIRD_LAYOUT} from './navigation.js';
 import {createAfterShow,sanitizeAfterShow,syncAfterShow,restoreAfterShow,ownsAfterShowActor,tickAfterShow} from './aftershow.js';
-import {createDrunkIncident,sanitizeDrunkIncident,syncDrunkIncident,restoreDrunkIncident,tickDrunkIncident,chairDanceTime,sanitizeChairDance,createChairDance,restoreChairDance,tickChairDance,ffIncidentTime,sanitizeFFIncident,createFFIncident,restoreFFIncident,tickFFIncident} from './drunk-incident.js';
+import {createDrunkIncident,sanitizeDrunkIncident,syncDrunkIncident,restoreDrunkIncident,tickDrunkIncident,chairDanceTime,sanitizeChairDance,createChairDance,restoreChairDance,tickChairDance,ffIncidentTime,sanitizeFFIncident,createFFIncident,restoreFFIncident,tickFFIncident,dispatchFFIncident} from './drunk-incident.js';
 export {catalog,Booking,Floor,Challenges};
 export const POUR_START=.04,POUR_SPEED=.82,POUR_DURATION=3;
 export function pourMarkerAt(elapsed){
@@ -146,7 +146,7 @@ export class SimBarGame{
   purchaseGate(type,index){return Booking.isCampaign(this.journey.booking)?Campaign.purchaseGate(type,index,this.state.upgrades[index]+1,this.journey.completedNights):{allowed:true,requiredNights:0};}
   _campaignContext(){return{venueOwner:this.owner,completedNights:this.journey.completedNights,fans:this.state.fans,upgrades:this.state.upgrades,career:this.journey.bookingCareer};}
   _usesAudience(){return Booking.isCampaign(this.journey.booking)&&this.journey.booking.lockedMetrics?.audienceVersion===Audience.version;}
-  _orderGuest(a){return !PET_VIP_SEATS[a.seatId]&&a.visible!==false&&!a.drunkIncident&&!a.festivalLead&&!a.festivalSupport&&!a.festivalFormation&&!a.festivalCarryTargetId&&!['arrive','to-stage'].includes(a.action)&&(a.id.startsWith('patron-')||a.audienceVersion===Audience.version&&a.role==='guest');}
+  _orderGuest(a){return !PET_VIP_SEATS[a.seatId]&&a.visible!==false&&!a.drunkIncident&&!a.ffSafetyGuest&&!a.festivalLead&&!a.festivalSupport&&!a.festivalFormation&&!a.festivalCarryTargetId&&!['arrive','to-stage'].includes(a.action)&&(a.id.startsWith('patron-')||a.audienceVersion===Audience.version&&a.role==='guest');}
   goals(){return[this.journey.orders,this.journey.manualPerfects,this.journey.bestCombo];}
   bookingChance(band,premium=0){return Booking.isDesk(this.journey.booking)?0:Booking.chance(this.journey.booking,this.journey.bookingCareer,+band,+premium);}
   bookingFee(band,premium=0){return Booking.isDesk(this.journey.booking)?0:Booking.fee(+band,+premium);}
@@ -348,7 +348,7 @@ export class SimBarGame{
     j.floorMissions.chairDance=this.owner===2&&j.inProgress?sanitizeChairDance(j.floorMissions.chairDance,j.session):null;
     j.chairDanceLastDay=int(j.chairDanceLastDay,0,j.day);
     j.floorMissions.ffIncident=this.owner===1&&j.inProgress?sanitizeFFIncident(j.floorMissions.ffIncident,j.session):null;
-    j.ffIncidentLastDay=int(j.ffIncidentLastDay,0,j.day);
+    j.ffIncidentLastDay=int(j.ffIncidentLastDay,0,j.day);j.ffSafetyResolved=int(j.ffSafetyResolved,0,1e8);
     j.bookingCareer={...Booking.newCareer(),...(j.bookingCareer||{})};if(j.booking)j.booking={...Booking.newPlan(j.day,0),...j.booking};Booking.sanitize(j.booking,j.bookingCareer);if(j.booking?.day!==j.day)j.booking=null;
     if(!j.session||j.settledSession>0&&j.session===j.settledSession){j.inProgress=false;j.settlementPending=false;j.floorClosing=false;}
     j.musicPauseSession=int(j.musicPauseSession,0,j.session);j.musicPaused=j.musicPaused===true;j.musicPauseIntent=j.musicPauseIntent===true;
@@ -478,12 +478,18 @@ export class SimBarGame{
         this._newNight();break;
       }
       case'menuItem':
-        if(this.owner===2){r=this._startPour(p.item,{instant:true,orderId:p.orderId});break;}
+        if(this.owner===1||this.owner===2){r=this._startPour(p.item,{instant:true,orderId:p.orderId});break;}
         if(!this.menuEntry(p.item))return this._done(false,'unavailable');this.selectedItem=p.item;if(this.pauseReason==='menu'){this.paused=false;this.pauseReason='';}r=this._startPour(this.selectedItem);break;
-      case'prepare':if(this.owner===2)return this._done(false,'unavailable');r=this._startPour(this.orders[0]?.item??this.selectedItem);break;
+      case'prepare':if(this.owner===1||this.owner===2)return this._done(false,'unavailable');r=this._startPour(this.orders[0]?.item??this.selectedItem);break;
       case'pourStop':r=this._stopPour(p.stamp);break;
       case'hire':case'upgrade':case'event':case'payDebt':r=this._manage(type,idx);if(!r.success)this._say(...(messages[r.code]||messages.unavailable));break;
       case'quick':r=this._quick(+p.kind);break;
+      case'ffDispatch':
+        if(this.owner!==1||!this.playing||this.paused||this.inspection.freezePerformers||!dispatchFFIncident(this.floor.ffIncident,this.actors))
+          return this._done(false,'unavailable');
+        r={success:true,code:'staff_dispatched'};
+        this._say('\uc9c1\uc6d0\uc774 \uc190\ub2d8\uc744 \ubcf4\ud638\ud558\ub7ec \uac11\ub2c8\ub2e4.','Staff are on their way to support the guest.',4);
+        break;
       case'festival':r=this._festivalAction(p.id);break;
       case'inspection':
         if(!this.playing||this.paused||!Inspection.begin(j.inspection))return this._done(false);
@@ -558,7 +564,7 @@ export class SimBarGame{
     this.phase=j.guidePending?'guide':'playing';this.paused=j.guidePending;this.pauseReason=this.paused?'guide':'';this._say('영업 시작! 주문과 공연을 멋지게 운영해 보세요.','The show is open! Serve guests and keep the crowd glowing.');
   }
   _ensureReaction(scheduleSeed,eventPlan=null){if(!this.floor.reaction){const gameplaySeed=Math.floor(this._random()*0x7fffffff)||1;this.floor.reaction=Challenges.newState(scheduleSeed??gameplaySeed,180-this.journey.secondsLeft,eventPlan);}}
-  _festivalEligible(actor,id){return ['guest','seated'].includes(actor.role)&&actor.visible!==false&&!actor.drunkIncident&&!actor.moving&&
+  _festivalEligible(actor,id){return ['guest','seated'].includes(actor.role)&&actor.visible!==false&&!actor.drunkIncident&&!actor.ffSafetyGuest&&!actor.moving&&
     !['queue','return','arrive','to-stage','to-vip','exit','escorted'].includes(actor.action)&&
     (id!=='skank'||actor.role==='guest'&&!actor.seat&&!actor.waitingSeat);}
   festivalUnlock(id){
@@ -712,7 +718,7 @@ export class SimBarGame{
     this._viewServiceTimer=3;this._viewServiceOrder=this.orders[0]||null;
   }
   _orderItem(){
-    if(this.owner===2){const menu=this.activeMenu;return menu[Math.floor(this._random()*menu.length)].index;}
+    if(this.owner===1||this.owner===2){const menu=this.activeMenu;return menu[Math.floor(this._random()*menu.length)].index;}
     const festival=this.journey.festival;
     if(festival?.actionsUsed&&this._random()<Festival.modifiers(festival,this.state.satisfaction,this.state.performance).cocktailBoost)return this._random()<.5?0:1;
     const show=Booking.isCampaign(this.journey.booking)?Campaign.show(this.journey.booking.showId):null;
@@ -734,7 +740,7 @@ export class SimBarGame{
       }
       return;
     }
-    for(const [id,item]of[[1,0],[4,1],[8,2]])this._assignOrder('patron-'+id,Booking.isCampaign(this.journey.booking)?this._orderItem():item);
+    for(const [id,item]of[[1,0],[4,1],[8,2]])this._assignOrder('patron-'+id,this.owner===1||Booking.isCampaign(this.journey.booking)?this._orderItem():item);
   }
   _assignOrder(id,item){
     const a=this.actors.find(a=>a.id===id);if(!a||a.visible===false||a.drunkIncident||!this.menuEntry(item)||this.orders.some(o=>o.id===id))return;
@@ -754,6 +760,7 @@ export class SimBarGame{
     const picked=instant?this.menuEntry(item):null;
     if(instant&&!picked)return{success:false,code:'unavailable'};
     if(front.item!==item){this._feedbackDisappointment(front.id,'wrong-item',.35);this._mistake();this._inputGuard=.15;
+      if(instant&&this.owner===1)return{success:false,code:'wrong_item',item,requested:front.item,wasted:false,loss:0};
       if(instant){
         front.petOrderMistakes=Math.min(3,(front.petOrderMistakes||0)+1);
         const wasted=front.petOrderMistakes===2;
@@ -764,7 +771,7 @@ export class SimBarGame{
       this._say('손님의 주문과 다른 메뉴예요.','That is not the guest’s order.');return{success:false,code:'wrong_item'};}
     if(instant){
       this.selectedItem=item;this._inputGuard=.15;this.lastQuality=.65;
-      return this._serve(item,false,.65,{petDirect:true});
+      return this._serve(item,false,.65,{directOrder:true});
     }
     this.pour={item,elapsed:0,duration:POUR_DURATION,remaining:POUR_DURATION,marker:POUR_START,target:.65+Math.sin(this.state.pours*.87+item*2.1)*.1,perfectWidth:this.journey.challenge?.09:.16,goodWidth:this.journey.challenge?.28:.4,orderId:front.id};this._inputGuard=.12;return{success:true,code:'pour_started'};
   }
@@ -781,16 +788,16 @@ export class SimBarGame{
   _mistake(){const j=this.journey;j.mistakes++;j.combo=0;j.manualStreak=0;j.feverSeconds=0;j.feverCharge=0;}
   _serve(item,automatic,quality,context=null){
     const o=this.orders[0],s=this.state,j=this.journey,entry=this.menuEntry(item);if(!entry||!o||o.item!==item||!this.playing||this.paused)return{success:false,code:'wrong_item'};
-    const viewService=context?.viewService===true,petDirect=context?.petDirect===true&&this.owner===2&&!automatic;
+    const viewService=context?.viewService===true,directOrder=context?.directOrder===true&&(this.owner===1||this.owner===2)&&!automatic;
     if(viewService&&(!this.viewServiceActive||context.order!==o||!automatic||this.pour))return{success:false,code:'stale_order'};
     this.orders.shift();const qualityTip=automatic?1:quality>=.9?1.4:quality>=.5?1:0,revenue=1+s.upgrades[0]*.08+(s.activeEvent===0?.10:s.activeEvent===2?.15:0),tips=1+s.upgrades[1]*.1+(s.activeEvent===1?.4:s.activeEvent===2?.2:0);
     const show=Booking.isCampaign(j.booking)?Campaign.show(j.booking.showId):null,showTips=show?show.tipMultiplier*(this.showFavorites(show).includes(item)?1.2:1):1;
     const tip=viewService?0:round(entry.price*clamp(o.patience/30,0,1)*.45*tips*showTips*(j.feverSeconds>0?1.75:1)*qualityTip),sale=round(entry.price*revenue),income=tip+sale;
     s.money=clamp(s.money+income,0,1e9);s.fans+=automatic||quality>=.5?1+(!automatic&&quality>=.9?1:0):0;s.pours++;
     SpectatorFeedback.service(j.feedback,{guestId:o.id,item,quality,automatic,patience:o.patience,maxPatience:o.maxPatience,preferred:this.showFavorites(show).includes(item),crowdCount:this.festival.liveAttendance,capacity:Audience.capacity(this.owner)});this._refreshFeedback();
-    j.orders++;j.drinkIncome+=income;if(!automatic){if(quality<.5)this._mistake();else{j.combo++;j.bestCombo=Math.max(j.bestCombo,j.combo);if(quality>=.9||petDirect)j.manualPerfects++;j.manualStreak++;let multiplier=1+Math.min(20,j.combo-1)*.05;if(j.feverSeconds>0)multiplier*=1.3;j.score+=round((70+130*quality)*multiplier);j.feverCharge=clamp(j.manualStreak/5,0,1);if(!j.feverSeconds&&j.manualStreak>=5&&s.performance>=.72){j.feverSeconds=12;j.manualStreak=0;j.feverCharge=0;}}}
+    j.orders++;j.drinkIncome+=income;if(!automatic){if(quality<.5)this._mistake();else{j.combo++;j.bestCombo=Math.max(j.bestCombo,j.combo);if(quality>=.9||directOrder)j.manualPerfects++;j.manualStreak++;let multiplier=1+Math.min(20,j.combo-1)*.05;if(j.feverSeconds>0)multiplier*=1.3;j.score+=round((70+130*quality)*multiplier);j.feverCharge=clamp(j.manualStreak/5,0,1);if(!j.feverSeconds&&j.manualStreak>=5&&s.performance>=.72){j.feverSeconds=12;j.manualStreak=0;j.feverCharge=0;}}}
     this._routeOrders();if(!show)this._createOrder(o.id);else if(!this.orders.length)this._requestTimer=Math.min(this._requestTimer,2*this.festival.orderMultiplier);
-    if(!petDirect)this._say((viewService?'감상모드 자동 서빙 · 팁 없음':automatic?'바 보조 서빙':quality>=.9?'완벽한 서빙!':quality>=.5?'잘 서빙했어요!':'타이밍을 놓쳤어요 — 팁 없음')+' +'+this.formatMoney(income),(viewService?'View-mode service · no tip':automatic?'Barback served':quality>=.9?'Perfect service!':quality>=.5?'Good service!':'Missed service — no tip')+' +'+this.formatMoney(income));return{success:true,code:viewService?'view_served':automatic?'auto_served':quality>=.9?'perfect':quality>=.5?'good':'miss',quality,income,...(viewService?{sale,tip,orderId:o.id}:{})};
+    if(!directOrder)this._say((viewService?'감상모드 자동 서빙 · 팁 없음':automatic?'바 보조 서빙':quality>=.9?'완벽한 서빙!':quality>=.5?'잘 서빙했어요!':'타이밍을 놓쳤어요 — 팁 없음')+' +'+this.formatMoney(income),(viewService?'View-mode service · no tip':automatic?'Barback served':quality>=.9?'Perfect service!':quality>=.5?'Good service!':'Missed service — no tip')+' +'+this.formatMoney(income));return{success:true,code:viewService?'view_served':automatic?'auto_served':quality>=.9?'perfect':quality>=.5?'good':'miss',quality,income,...(viewService?{sale,tip,orderId:o.id}:{})};
   }
   tick(dt){
     if(!Number.isFinite(dt)||dt<=0)return;dt=Math.min(dt,5);let remaining=dt;
@@ -860,19 +867,25 @@ export class SimBarGame{
   }
   _paper(kind){this._emitPaper(kind,Floor.throw(this.floor,kind,this.playing));}
   _ffIncidentTick(dt){
-    if(this.owner!==1)return;
+    if(this.owner!==1||this.inspection.freezePerformers)return;
     const j=this.journey,f=this.floor;
     if(f.ffIncident){
       const notice=tickFFIncident(f.ffIncident,this.actors,dt);
-      if(notice==='bother')this._say('\ud55c \uc190\ub2d8\uc774 \uacc4\uc18d \ub9d0\uc744 \uac78\uc5b4 \ub2e4\ub978 \uc190\ub2d8\uc774 \ubd88\ud3b8\ud574\ud558\uace0 \uc788\uc5b4\uc694.','A guest keeps bothering another customer.',3);
-      if(notice==='exit')this._say('\uc9c1\uc6d0\uc774 \ucde8\ud55c \uc190\ub2d8\uc744 \uc81c\uc9c0\ud558\uace0 \ucd9c\uc785\uad6c\ub85c \uc548\ub0b4\ud569\ub2c8\ub2e4.','Staff intervene and escort the intoxicated guest out.',4);
+      if(notice==='exit'){
+        const incident=f.ffIncident;
+        if(incident.dispatched&&!incident.credited){
+          incident.credited=true;j.ffSafetyResolved=(j.ffSafetyResolved||0)+1;
+          j.score+=150;this.save();
+          this._say('\uc190\ub2d8 \ubcf4\ud638 \uc644\ub8cc \u00b7 FF \ud3c9\ud310 +1','Guest supported. FF reputation +1.',4);
+        }else this._say('\uc9c1\uc6d0\uc774 \uc190\ub2d8\uc744 \ubcf4\ud638\ud588\uc5b4\uc694.','Staff took over to support the guest.',4);
+      }
       return;
     }
-    if(!this.playing||j.guidePending||f.guestActive||this.drunkIncidentPending||this.escort||
+    if(!this.playing||j.guidePending||f.guestActive||this.drunkIncidentPending||this.reaction?.activeKind||this.escort||
       ['warning','patrol','exiting'].includes(j.inspection.phase))return;
     const when=ffIncidentTime(this.owner,j.day,j.session,j.crowdSeed||0,j.ffIncidentLastDay);
     const elapsed=180-j.secondsLeft;
-    if(when===null||elapsed<when||elapsed>when+12)return;
+    if(when===null||elapsed<when||elapsed>Math.min(when+35,135))return;
     const event=createFFIncident(this.actors,this.orders,j.session);
     if(!event)return;
     f.ffIncident=event;j.ffIncidentLastDay=j.day;
@@ -1205,7 +1218,7 @@ export class SimBarGame{
         if(!a._inspectionPose)a._inspectionPose={facing:a.facing,y:a.y||0};
         a.moving=false;if(a.role!=='band'){a.y=0;a.facing=Math.atan2(5.75-a.x,3.5-a.z);}continue;
       }
-      if(a.drunkIncident||a.festivalFormation||a.festivalCarryTargetId)continue;
+      if(a.drunkIncident||a.ffSafetyGuest||a.festivalFormation||a.festivalCarryTargetId)continue;
       if(this.crew.includes(a.id)||a.id===this.escort?.worker||a.id==='assisted-guest')continue;
       if(this.closing&&ownsAfterShowActor(this.journey.afterShow,a.id))continue;
       if(this.playing&&a.action==='to-vip'&&PET_VIP_SEATS[a.seatId]){

@@ -201,22 +201,22 @@ export function tickChairDance(state,actors,dt){
 }
 
 
-const ffPhases=new Set(['look','approach','bother','intervene','exit','return','done']);
-const ffWomen=new Set([6,10,37,38,51,59,68,74,86,92]);
+const ffPhases=new Set(['look','approach','bother','backoff','observe','intervene','exit','return','done']);
 const ffBusy=(a,orders)=>!a||a.visible===false||a.role!=='guest'||a.seat||a.seatId||
   a.drunkIncident||a.ffIncident||a.moving||a._partner||a.audienceArrival||a.festivalAction||
   a.festivalLead||a.festivalSupport||a.festivalFormation||orders.some(o=>o.id===a.id);
 export function ffIncidentTime(owner,day,session,seed,lastDay=0){
-  if(owner!==1||day<3||lastDay>0&&day-lastDay<4)return null;
+  if(owner!==1||lastDay>0&&day-lastDay<3)return null;
+  if(lastDay===0)return 48;
   const roll=chairMix(seed^Math.imul(day,0xc2b2ae35)^Math.imul(session,0x27d4eb2d)^0x46464452);
-  return roll%100<14?43+((roll>>>8)%59):null;
+  return roll%100<34?43+((roll>>>8)%59):null;
 }
 export function sanitizeFFIncident(raw,session){
   if(!raw||!ffPhases.has(raw.phase)||!Array.isArray(raw.targets))return null;
   const state=sanitizeChairDance({...raw,phase:raw.phase==='done'?'done':'exit'},session);
   const targets=[...new Set(raw.targets.filter(id=>customerId(id)&&id!==raw.id))].slice(0,2);
   if(!state||targets.length!==2)return null;
-  return {...state,phase:raw.phase,targets,contact:finite(raw.contact,0,0,2),index:Math.trunc(finite(raw.index,0,0,1))};
+  return {...state,phase:raw.phase,targets,contact:finite(raw.contact,0,0,2),index:Math.trunc(finite(raw.index,0,0,1)),sceneTime:finite(raw.sceneTime,0,0,120),evidence:Math.trunc(finite(raw.evidence,0,0,3)),dispatched:raw.dispatched===true,credited:raw.credited===true};
 }
 function ffActorPose(state,a){
   a.ffIncident=state.phase;a.ffIncidentAge=state.elapsed;
@@ -224,15 +224,16 @@ function ffActorPose(state,a){
   if(['return','done'].includes(state.phase)){a.visible=false;a.moving=false;}
 }
 export function createFFIncident(actors,orders,session){
-  const women=actors.filter(a=>customerId(a.id)&&ffWomen.has(a.appearanceId)&&!ffBusy(a,orders)&&walkable(a,false,false,a.layout));
-  const actorsInAisle=actors.filter(a=>customerId(a.id)&&!ffWomen.has(a.appearanceId)&&!ffBusy(a,orders)&&walkable(a,false,false,a.layout))
+  const candidates=actors.filter(a=>customerId(a.id)&&!ffBusy(a,orders)&&walkable(a,false,false,a.layout));
+  const actorsInAisle=candidates.slice()
     .sort((a,b)=>Math.hypot(a.x-2,a.z+1)-Math.hypot(b.x-2,b.z+1)||a.id.localeCompare(b.id));
   for(const a of actorsInAisle){
-    const near=women.filter(w=>distance(w,a)>.85&&distance(w,a)<4.6)
+    const near=candidates.filter(w=>w!==a&&distance(w,a)>.85&&distance(w,a)<4.6)
       .sort((x,y)=>distance(x,a)-distance(y,a)||x.id.localeCompare(y.id));
     if(near.length<2)continue;
     clearPerformance(a);a.action='listen';
-    const state={session,id:a.id,phase:'look',elapsed:0,targets:[near[0].id,near[1].id],index:0,
+    for(const p of near.slice(0,2))p.ffSafetyGuest=true;
+    const state={session,id:a.id,phase:'look',elapsed:0,targets:[near[0].id,near[1].id],index:0,evidence:0,sceneTime:0,
       x:a.x,z:a.z,y:0,egress:[],egressAt:0};
     ffActorPose(state,a);return state;
   }
@@ -244,7 +245,8 @@ export function restoreFFIncident(state,actors){
   if(!a){state.phase='done';return;}
   a.x=state.x;a.z=state.z;a.y=0;
   clearPerformance(a);ffActorPose(state,a);
-  if(['look','bother','intervene'].includes(state.phase))a.action='listen';
+  if(!['done','return','exit'].includes(state.phase))for(const id of state.targets){const guest=find(actors,id);if(guest)guest.ffSafetyGuest=true;}
+  if(['look','bother','observe','intervene'].includes(state.phase))a.action='listen';
 }
 function ffAdvance(state,phase,a){
   state.phase=phase;state.elapsed=0;state.contact=0;
@@ -269,36 +271,55 @@ function ffWalkNear(a,b,actors,dt,speed,radius){
   }
   a.action='walk';move(a,dt,speed,actors);
 }
+export function dispatchFFIncident(state,actors){
+  if(!state||state.evidence!==3||state.dispatched||!['bother','observe'].includes(state.phase))return false;
+  const offender=find(actors,state.id);
+  if(!offender||offender.visible===false)return false;
+  state.dispatched=true;
+  for(const id of state.targets){const a=find(actors,id);if(a)delete a.ffDiscomfort;}
+  ffAdvance(state,'intervene',offender);
+  return true;
+}
 export function tickFFIncident(state,actors,dt){
   if(!state||state.phase==='done')return '';
   const a=find(actors,state.id),worker=find(actors,'server');
-  if(!a){state.phase='done';return '';}
-  const target=find(actors,state.targets[state.index]);
+  if(!a){for(const id of state.targets){const guest=find(actors,id);if(guest){delete guest.ffSafetyGuest;delete guest.ffDiscomfort;}}state.phase='done';return '';}
+  const target=find(actors,state.targets[0]);
   let notice='';
-  state.elapsed+=dt;
+  state.elapsed+=dt;state.sceneTime=(state.sceneTime||0)+dt;
+  if(state.sceneTime>=39&&['look','approach','bother','backoff','observe'].includes(state.phase)){
+    if(target)delete target.ffDiscomfort;ffAdvance(state,'intervene',a);
+  }
   if(state.phase==='look'){
     a.action='listen';a.moving=false;
     if(state.elapsed>=2.5)ffAdvance(state,'approach',a);
   }else if(state.phase==='approach'){
     if(target?.visible!==false&&target&&distance(a,target)<=.94){
       ffAdvance(state,'bother',a);ffFace(a,target);notice='bother';
-    }else if(!target||target.visible===false||state.elapsed>=5.5){
-      if(state.index===0){state.index=1;ffAdvance(state,'approach',a);}
-      else ffAdvance(state,'intervene',a);
-    }else ffWalkNear(a,target,actors,dt,1.32,.79);
+    }else if(!target||target.visible===false||state.elapsed>=6.5){
+      ffAdvance(state,'observe',a);
+    }else ffWalkNear(a,target,actors,dt,1.6,.78);
   }else if(state.phase==='bother'){
     if(target?.visible!==false&&target){ffFace(a,target);target.ffDiscomfort=true;}
-    if(state.elapsed>=2.2||!target||target.visible===false){
+    const seconds=state.index===0?4.2:8.5;
+    if(state.elapsed>=seconds||!target||target.visible===false){
       if(target)delete target.ffDiscomfort;
-      if(state.index===0){state.index=1;ffAdvance(state,'approach',a);}
-      else ffAdvance(state,'intervene',a);
+      if(state.index===0){state.index=1;ffAdvance(state,'backoff',a);}
+      else if(state.evidence===3)ffAdvance(state,'observe',a);
+      else {state.index=0;ffAdvance(state,'backoff',a);}
     }
+  }else if(state.phase==='backoff'){
+    if(target&&target.visible!==false&&state.elapsed<1.8)ffWalkNear(a,target,actors,dt,1.65,1.65);
+    else ffAdvance(state,'approach',a);
+  }else if(state.phase==='observe'){
+    a.action='listen';a.moving=false;
   }else if(state.phase==='intervene'){
     if(worker&&distance(worker,a)>.96&&state.elapsed<5.8)ffWalkNear(worker,a,actors,dt,2.2,.72);
     else{
       if(worker){ffFace(worker,a);ffFace(a,worker);worker.ffIntervening=true;}
       state.contact=(state.contact||0)+dt;
       if(state.contact>=1.25){
+        for(const id of state.targets){const guest=find(actors,id);if(guest){delete guest.ffSafetyGuest;delete guest.ffDiscomfort;}}
         ffAdvance(state,'exit',a);prepareCustomerExit(state,a);notice='exit';
       }
     }

@@ -1,3 +1,4 @@
+import {createFFObservation} from './ff-observation.js';
 import {SimBarGame,catalog,Floor,POUR_START,POUR_SPEED,pourMarkerAt} from './core.js';
 import {createWorld} from './world.js';
 import {Challenges} from './floor.js';
@@ -143,6 +144,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   const warmRelevantPatrons=()=>{
     if(g.phase==='planning'||g.phase==='guide'||g.playing||g.closing||g.phase==='lobby'&&g.journey.inProgress)warmPatrons(g.owner);
   };
+  const directVenue=()=>g.owner===1||g.owner===2;
   const host=document.createElement('div');host.className='fast-game';host.setAttribute('aria-label','SimBar');
   const oldCanvas=root.querySelector('#unity-canvas');if(oldCanvas)oldCanvas.remove();
   host.innerHTML='<canvas id="unity-canvas" tabindex="0" aria-label="SimBar pixel venue"></canvas><div class="venue-ui"></div><div class="reference-ui"></div><div class="css-layer"></div><section class="orientation-gate" role="dialog" aria-modal="true" aria-labelledby="orientation-title" hidden></section>';
@@ -379,7 +381,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     return `<header class="venue-topbar">
       ${button('ui:settings',referenceImage('settings'),{},'class="hud-settings reference-button" data-reference-button="settings" aria-label="'+t('Settings','설정')+'"')}
       <div class="hud-score"><span>🏆 ${t('SCORE','점수')} <b data-bind="score"></b></span><span class="green">${t('COMBO','콤보')} ×<b data-bind="combo"></b></span><i class="fever-track"><i data-width="fever"></i></i></div>
-      <div class="hud-session"><div class="hud-day"><span>${g.language==='en'?'DAY '+g.journey.day:'날짜 ('+g.journey.day+'일 차)'}</span><span>${t('TIME','시간')} <b data-bind="time"></b></span><small data-bind="nightClock"></small></div><div class="hud-wallet"><span>${t('CASH','자금')} <b data-bind="cash"></b></span>${g.owner===2?petCashStack():''}</div></div>
+      <div class="hud-session"><div class="hud-day"><span>${g.language==='en'?'DAY '+g.journey.day:'날짜 ('+g.journey.day+'일 차)'}</span><span>${t('TIME','시간')} <b data-bind="time"></b></span><small data-bind="nightClock"></small></div><div class="hud-wallet"><span>${t('CASH','자금')} <b data-bind="cash"></b></span>${directVenue()?petCashStack():''}${g.owner===1?`<small class="ff-reputation">${t('REP','\ud3c9\ud310')} ${g.journey.ffSafetyResolved||0}</small>`:''}</div></div>
     </header>
     <section class="quest-panel ref-panel ${ui.questsOpen?'is-open':''}">${button('ui:quests',`<span>${t('QUESTS','퀘스트 목록')}</span><span class="quest-count">${g.goals().filter((v,i)=>v>=g.goalTargets()[i]).length}/3</span><span aria-hidden="true">${ui.questsOpen?'⌃':'⌄'}</span>`,{},`class="quest-toggle" aria-expanded="${ui.questsOpen}" aria-controls="night-quests"`)}<div class="quest-body" id="night-quests">${goalsMarkup()}</div></section>
     <div class="venue-show-badge">${esc(name(ownerVenue(g.owner)))}${stageBand?`<strong data-showcase-current="${stageBand.id}">${esc(stageBand.stageEn?t('Fictional stage: ','\uac00\uc0c1 \ubb34\ub300: ')+t(stageBand.stageEn,stageBand.stageKo):t(stageBand.en,stageBand.ko))}</strong>`:show?`<strong>${esc(name(show))}</strong><span title="${esc(prefs)}">${t('FAVORITES','선호 메뉴')} · ${esc(prefs)}</span>`:''}</div>
@@ -583,7 +585,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   }
   const petOrderSets=new WeakMap();
   function getPetCorrection(order){
-    return g.owner===2&&order&&petCorrection?.order===order&&performance.now()<petCorrection.until?petCorrection:null;
+    return directVenue()&&order&&petCorrection?.order===order&&performance.now()<petCorrection.until?petCorrection:null;
   }
   function petCorrectionText(correction,manager){
     const requested=name(g.menuEntry(correction.requested));
@@ -591,6 +593,13 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     return correction.wasted?
       t('Oops, I made the wrong one. The guest ordered ',"\uc557, \uc798\ubabb \ub9cc\ub4e4\uc5c8\ub124. \uc190\ub2d8 \uc8fc\ubb38\uc740 ")+requested+t('.','!'):
       t('Oops! This guest ordered ',"\uc557, \uc774 \uc190\ub2d8 \uc8fc\ubb38\uc740 ")+requested+t('!',"\uc600\uc5b4!");
+  }
+  function ffOrderIcon(row){
+    if(g.owner!==1)return '';
+    const beer=row.en==='Bottled Beer';
+    const body=beer?'<path fill="#c08432" d="M6 1h4v4l2 3v7H4V8l2-3z"/><path fill="#fff0bd" d="M5 9h6v3H5z"/>':
+      '<path fill="#ceddeb" d="M3 3h10l-2 11H5z"/><path fill="'+(row.en==='Punk Cocktail'?'#df4f75':row.en==='Rock N Roll Cocktail'?'#a480dc':row.en==='Rum & Coke'?'#aa5c36':row.en==='Screwdriver'?'#ec9d40':'#9bca92')+'" d="M4 7h8l-1.4 6H5.4z"/><path fill="#f9e091" d="M9 2h4v2H9z"/>';
+    return '<svg class="ff-menu-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">'+body+'</svg>';
   }
   function petOrderPreview(order){
     const all=g.activeMenu.filter(row=>g.menuEntry(row.index));
@@ -612,9 +621,9 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     const manager=petOrderManager(g,true);
     const message=correction?petCorrectionText(correction,manager):'';
     const portrait=manager&&correction?{mood:'embarrassed',line:message}:manager;
-    return `<section class="pet-three-preview${manager?' has-floor-manager':''}" id="order-dialog" role="dialog" aria-modal="false" aria-label="${t('Guest order','\uc190\ub2d8 \uc8fc\ubb38')}">${managerMarkup(portrait)}${!portrait&&correction?'<p class="pet-order-inline-hint">'+esc(message)+'</p>':''}<div class="pet-three-head"><span>${t('ORDER','\uc8fc\ubb38')}</span><strong>${order?esc(name(g.menuEntry(order.item))):t('No orders yet','\uc544\uc9c1 \uc8fc\ubb38\uc774 \uc5c6\uc5b4\uc694')}</strong>${button('ui:close','&#215;',{},'class="pet-three-x" aria-label="'+t('Close orders','\uc8fc\ubb38 \ub2eb\uae30')+'"')}</div><div class="pet-three-row">${choices.map(row=>button('menuItem',`<span>${esc(name(row))}</span><b>${esc(money(row.price))}</b>`,{item:row.index,orderId:order?.id},(!order?'disabled ':'')+(correction?.item===row.index?'class="pet-order-wrong" data-pet-warning="'+correction.serial+'"':''))).join('')}</div></section>`;
+    return `<section class="pet-three-preview${manager?' has-floor-manager':''}" id="order-dialog" role="dialog" aria-modal="false" aria-label="${t('Guest order','\uc190\ub2d8 \uc8fc\ubb38')}">${managerMarkup(portrait)}${!portrait&&correction?'<p class="pet-order-inline-hint">'+esc(message)+'</p>':''}<div class="pet-three-head"><span>${t('ORDER','\uc8fc\ubb38')}</span><strong>${order?esc(name(g.menuEntry(order.item))):t('No orders yet','\uc544\uc9c1 \uc8fc\ubb38\uc774 \uc5c6\uc5b4\uc694')}</strong>${button('ui:close','&#215;',{},'class="pet-three-x" aria-label="'+t('Close orders','\uc8fc\ubb38 \ub2eb\uae30')+'"')}</div><div class="pet-three-row">${choices.map(row=>button('menuItem',`<span>${ffOrderIcon(row)}${esc(name(row))}</span><b>${esc(money(row.price))}</b>`,{item:row.index,orderId:order?.id},(!order?'disabled ':'')+(correction?.item===row.index?'class="pet-order-wrong" data-pet-warning="'+correction.serial+'"':''))).join('')}</div></section>`;
   }
-  function service(){const o=g.orders[0];if(o)announcedOrders.add(o);if(g.owner===2)return petOrderPreview(o);const manager=petOrderManager(g);return `<div class="order-dialog-shade bottom-service-dock"><section class="order-dialog bottom-order-dialog${g.owner===2?' pet-order-compact pet-order-detached':''}" id="order-dialog" role="dialog" aria-modal="false" aria-label="${t('Guest order','손님 주문')}"><div class="order-summary${manager?' with-pet-manager':''}">${managerMarkup(manager)}<span class="order-guest">${o?esc(o.name):t('Enjoy the show','공연을 즐겨 주세요')}</span><strong class="order-request">${o?esc(name(g.menuEntry(o.item))):t('No open orders','아직 주문이 없어요')}</strong><span class="order-patience" data-bind="frontPatience"></span></div><div class="order-dialog-actions">${g.owner===2?button('ui:petCatalog',t('MENU','메뉴 보기'),{},'class="pet-menu-open"'):''}${button('prepare',mobileSettlement.matches?t('PREPARE ORDER','\uc8fc\ubb38 \uc900\ube44'):t('PREPARE ORDER / E','주문 준비 / E'),{},o?'':'disabled')}${button('ui:close',t('RETURN TO VENUE','공연장 복귀'),{},'class="order-return"')}</div></section></div>`;}
+  function service(){const o=g.orders[0];if(o)announcedOrders.add(o);if(directVenue())return petOrderPreview(o);const manager=petOrderManager(g);return `<div class="order-dialog-shade bottom-service-dock"><section class="order-dialog bottom-order-dialog${g.owner===2?' pet-order-compact pet-order-detached':''}" id="order-dialog" role="dialog" aria-modal="false" aria-label="${t('Guest order','손님 주문')}"><div class="order-summary${manager?' with-pet-manager':''}">${managerMarkup(manager)}<span class="order-guest">${o?esc(o.name):t('Enjoy the show','공연을 즐겨 주세요')}</span><strong class="order-request">${o?esc(name(g.menuEntry(o.item))):t('No open orders','아직 주문이 없어요')}</strong><span class="order-patience" data-bind="frontPatience"></span></div><div class="order-dialog-actions">${g.owner===2?button('ui:petCatalog',t('MENU','메뉴 보기'),{},'class="pet-menu-open"'):''}${button('prepare',mobileSettlement.matches?t('PREPARE ORDER','\uc8fc\ubb38 \uc900\ube44'):t('PREPARE ORDER / E','주문 준비 / E'),{},o?'':'disabled')}${button('ui:close',t('RETURN TO VENUE','공연장 복귀'),{},'class="order-return"')}</div></section></div>`;}
   function petCatalog(){
     const options=PET_SOUNDS_MENU_GROUPS.map(group=>`<option value="${group.id}" ${group.id===ui.petMenuGroup?'selected':''}>${esc(t(group.en,group.ko))}</option>`).join('');
     const rows=g.activeMenu.filter(item=>item.group===ui.petMenuGroup).map(item=>`<li><span>${esc(name(item))}${item.noteKo?`<small>${esc(t(item.noteEn,item.noteKo))}</small>`:''}</span><strong>${esc(money(item.price))}</strong></li>`).join('');
@@ -793,7 +802,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
         break;
       case'petCatalog':if(g.owner===2&&ui.menu==='service'&&g.playing){ui.petMenuOpen=!ui.petMenuOpen;}break;
       case'close':closeMenu();break;
-      case'service':if(g.playing&&!g.pour&&(!g.paused||ui.menu==='service')){if(g._inputGuard>0)ui.pendingService=true;else openMenu('service');}break;
+      case'service':observation.close();if(g.playing&&!g.pour&&(!g.paused||ui.menu==='service')){if(g._inputGuard>0)ui.pendingService=true;else openMenu('service');}break;
       case'fullscreen':document.getElementById('fullscreen-button')?.click();break;
       case'holdPause':
         closeMenu(false);
@@ -845,7 +854,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   function handleAction(action,p={},source=null){if(g._savingLobby)return;if(dartsActive||action==='launch'||orientationBlocked&&action!=='ui:fullscreen')return;if((viewMode.viewing||viewMode.transitioning)&&!['ui:viewMode','ui:musicPrevious','ui:musicNext','ui:musicToggle','playlist','ui:fullscreen','ui:settings'].includes(action)&&!(ui.menu==='settings'&&['ui:close','language','ui:holdPause'].includes(action))&&!(action==='ui:liveTab'&&p.tab==='music'))return;if(action==='lobby'&&g.progressStore){
     void g.act('lobby').then(result=>{if(result.success){ui.menu=null;clearActionPresentation();}dirty=true;renderSaveStatus();});
     renderSaveStatus();return;
-  }if(g.owner===2&&action==='menuItem'){
+  }if(directVenue()&&action==='menuItem'){
     if(ui.menu!=='service'||!source)return;
     const anchor=source.getBoundingClientRect();
     const order=g.orders[0],result=run(action,p);
@@ -868,15 +877,15 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   const clickHandler=e=>{const b=e.target.closest('[data-action]');if(!b||!host.contains(b)||b.disabled)return;if(e.isTrusted&&!['ui:musicToggle','festival'].includes(b.dataset.action))wakeSettlementSound();handleAction(b.dataset.action,b.dataset.action==='pourStop'?{stamp:e.timeStamp}:JSON.parse(b.dataset.payload||'{}'),b);if(e.isTrusted)syncDayDeskMusic(true);};
   const changeHandler=e=>{if(orientationBlocked)return;if(e.target.matches('[data-pet-menu-group]')){if(PET_SOUNDS_MENU_GROUPS.some(group=>group.id===e.target.value)){ui.petMenuGroup=e.target.value;const list=css.querySelector('.pet-catalog-scroll');if(list)list.scrollTop=0;dirty=true;}return;}};
   const keyHandler=e=>{if(dartsActive){if(!orientationBlocked&&dartsController?.handleKey(e))return;if(!orientationBlocked&&!dartsController&&e.key==='Escape')finishDarts();return;}if(orientationBlocked||showcaseDesk.active||viewMode.transitioning)return;if(viewMode.viewing){if(ui.menu==='settings'&&e.key==='Escape'&&!e.repeat){e.preventDefault();closeMenu();}return;}if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))return;const key=e.key.toLowerCase();
-  if(g.owner===2&&key===' '&&e.target.closest?.('.pet-three-preview button'))return;
-  if(g.owner===2&&/^[1-6]$/.test(key)){
+  if(directVenue()&&key===' '&&e.target.closest?.('.pet-three-preview button'))return;
+  if(directVenue()&&/^[1-6]$/.test(key)){
     if(ui.menu==='service'){
       e.preventDefault();
       css.querySelectorAll('.pet-three-row button')[+key-1]?.click();
     }
     return;
   }
-  if(g.owner===2&&key==='e'){e.preventDefault();if(ui.menu==='service')return;uiAction('service',{});return;}
+  if(directVenue()&&key==='e'){e.preventDefault();if(ui.menu==='service')return;uiAction('service',{});return;}
   if(key==='enter'&&e.target.matches?.('.pour-track')){e.preventDefault();handleAction('pourStop',{stamp:e.timeStamp});return;}if(key===' '&&e.target.closest?.('[data-settlement-view] button'))return;if([' ','p','m','h','e','c','f','1','2','3','4','5','6','escape'].includes(key))e.preventDefault();if(key==='c'||key==='f')handleAction('quick',{kind:key==='c'?1:2});else if(key===' '){if(g.pour)handleAction('pourStop',{stamp:e.timeStamp});}else if(/^[1-6]$/.test(key))handleAction('menuItem',{item:+key-1});else if(key==='e')handleAction('prepare');else if(key==='m')uiAction('service',{});else if(key==='h')uiAction('floor',{});else if(key==='p'||key==='escape'){if(ui.menu){const service=ui.menu==='service';closeMenu();if(service&&key==='p')handleAction('pause');}else if(ui.floorOpen){ui.floorOpen=false;dirty=true;}else if(g.phase==='guide')handleAction('lobby');else handleAction(g.paused?'resume':'pause');}};
   function wakeAudio(){
     if(orientationBlocked||showcaseLineup().length){music.suspend();return;}
@@ -891,16 +900,21 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   function selectMusic(index){if(!allowedTracks().includes(index))return;run('musicState',{paused:false});run('playlist',{index});music.select();requestAlbum(true);}
   function orientationMarkup(){return `<div class="rotate-device" aria-hidden="true">↻</div><h1 id="orientation-title">${t('Rotate to landscape','화면을 가로로 돌려 주세요')}</h1><p>${t('SimBar can only be played in landscape.<br>Your game is waiting right here.','SimBar는 가로 화면에서만 플레이할 수 있어요.<br>화면을 돌리는 동안 게임은 진행되지 않습니다.')}</p>${button('ui:fullscreen',t('FULL SCREEN','전체 화면으로 전환'))}`;}
   function maybeOrderPopup(){
-    if(g.owner===2)return;
+    if(directVenue())return;
     if(orientationBlocked||viewMode.viewing||viewMode.transitioning||!g.playing||g.paused||g.pour||ui.menu||g.inspection.active||g._inputGuard>0)return;
     const front=g.orders[0];
     if(ui.pendingService||front&&!announcedOrders.has(front)){ui.pendingService=false;openMenu('service');}
   }
   function syncMusic(){if(!dartsActive&&!orientationBlocked&&!showcaseLineup().length&&['playing','closing','guide','results'].includes(g.phase)){music.sync();music.resumeContext();requestAlbum();}else music.suspend();}
-  const structure=()=>{const j=g.journey,p=j.booking,r=g.reaction;return JSON.stringify([g.phase,g.language,g.owner,g.paused,ui,j.guideStep,p?.deskVersion,p?.freewillSelected,p?.deskDoneMask,p?.showId,p?.ticketTier,p?.promotions,p?.campaignStage,p?.soundcheckMinutes,p?.entranceMusicChoice,p?.secondSetIntro,p?.encoreSeed,p?.encoreChoice,ui.menu==='service'&&!ui.petMenuOpen?petOrderManager(g,true)?.mood:null,ui.menu==='service'?getPetCorrection(g.orders[0])?.serial:null,j.completedNights,g.state.playlist,g.orders[0]?.id,g.orders[0]?.item,p?.venue,g.phase==='planning'?g.state.money:ui.menu==='operations'?g.state.money:0,g.state.staff,g.state.upgrades,g.state.activeEvent,g.state.wageDebt>0,!!g.pour,g.pour?.item,r?.activeKind,r?.activeStage,r?.cooldown>0,g.guestExitFinished,j.musicPaused,j.afterShow?.departureStarted,currentShowcaseBand()]);};
+  const structure=()=>{const j=g.journey,p=j.booking,r=g.reaction;return JSON.stringify([g.phase,g.language,g.owner,g.paused,ui,j.guideStep,p?.deskVersion,p?.freewillSelected,p?.deskDoneMask,p?.showId,p?.ticketTier,p?.promotions,p?.campaignStage,p?.soundcheckMinutes,p?.entranceMusicChoice,p?.secondSetIntro,p?.encoreSeed,p?.encoreChoice,ui.menu==='service'&&!ui.petMenuOpen?petOrderManager(g,true)?.mood:null,ui.menu==='service'?getPetCorrection(g.orders[0])?.serial:null,j.completedNights,g.state.playlist,g.orders[0]?.id,g.orders[0]?.item,p?.venue,j.ffSafetyResolved,g.phase==='planning'?g.state.money:ui.menu==='operations'?g.state.money:0,g.state.staff,g.state.upgrades,g.state.activeEvent,g.state.wageDebt>0,!!g.pour,g.pour?.item,r?.activeKind,r?.activeStage,r?.cooldown>0,g.guestExitFinished,j.musicPaused,j.afterShow?.departureStarted,currentShowcaseBand()]);};
   // Focus changes do not pause the venue or its music. Hidden tabs use a timer
   // for the same game rules, while visible windows keep smooth canvas frames.
-  const frame=(now,dt,{hidden})=>{if(stopped)return;if(g.pour)syncPourMotion();g.setMusicPlaybackActive(music.playing);g.setViewServiceActive(viewMode.viewing&&g.playing);g.setViewClosingActive(viewMode.viewing&&g.closing);if(!orientationBlocked)g.tick(dt);if(!g.playing||g.paused||dartsActive||orientationBlocked||g.inspection.freezePerformers||!g.journey.festival.activeId)clearActionPresentation();warmRelevantPatrons();syncMusic();syncDayDeskMusic();if(previousPhase!==g.phase){if(dartsActive&&!g.playing){dartsController?.close();finishDarts(false);}if(g.phase==='results'&&['playing','closing','guide'].includes(previousPhase))freshSettlement=settlementKey();if(g.phase==='planning'){showcaseDesk.reset();}else showcaseDesk.close();if(!['playing','closing'].includes(g.phase)){viewMode.reset();g.setViewServiceActive(false);g.setViewClosingActive(false);viewReturnTab=null;}ui.menu=null;ui.floorOpen=false;previousPhase=g.phase;dirty=true;}maybeOrderPopup();const key=structure();if((dirty||key!==lastKey)&&!viewMode.transitioning){rebuild();lastKey=key;nextHud=0;}if(!hidden&&now>=nextHud)update();if(settlementNodes)syncSettlementMotion();if(!hidden)world.render(now,worldState());};
+  const frame=(now,dt,{hidden})=>{if(stopped)return;if(g.pour)syncPourMotion();g.setMusicPlaybackActive(music.playing);g.setViewServiceActive(viewMode.viewing&&g.playing);g.setViewClosingActive(viewMode.viewing&&g.closing);if(!orientationBlocked)g.tick(dt);if(!g.playing||g.paused||dartsActive||orientationBlocked||g.inspection.freezePerformers||!g.journey.festival.activeId)clearActionPresentation();warmRelevantPatrons();syncMusic();syncDayDeskMusic();if(previousPhase!==g.phase){if(dartsActive&&!g.playing){dartsController?.close();finishDarts(false);}if(g.phase==='results'&&['playing','closing','guide'].includes(previousPhase))freshSettlement=settlementKey();if(g.phase==='planning'){showcaseDesk.reset();}else showcaseDesk.close();if(!['playing','closing'].includes(g.phase)){viewMode.reset();g.setViewServiceActive(false);g.setViewClosingActive(false);viewReturnTab=null;}ui.menu=null;ui.floorOpen=false;previousPhase=g.phase;dirty=true;}maybeOrderPopup();const key=structure();if((dirty||key!==lastKey)&&!viewMode.transitioning){rebuild();lastKey=key;nextHud=0;}if(!hidden&&now>=nextHud)update();if(settlementNodes)syncSettlementMotion();observation.sync(hidden||orientationBlocked||dartsActive||viewMode.viewing||viewMode.transitioning||
+    (ui.menu!==null&&ui.menu!=='service')||ui.floorOpen||!!g.reaction?.activeKind||g.inspection.freezePerformers);
+    if(!hidden){world.render(now,worldState());observation.capture(now);}};
+  const observation=createFFObservation({host,canvas,g,project:a=>world.worldToScreen(a.x,a.z,(a.y||0)+.7),
+    onOpen:()=>{if(ui.menu==='service')closeMenu();ui.floorOpen=false;dirty=true;},
+    dispatch:()=>run('ffDispatch').success});
   const gameLoop=createBackgroundLoop({onframe:frame});
   host.addEventListener('click',clickHandler);host.addEventListener('change',changeHandler);document.addEventListener('keydown',keyHandler);const observer=new ResizeObserver(resize);observer.observe(host);g.onchange=renderSaveStatus;renderSaveStatus();
   const statsResume=()=>playStats.resume(),statsVisibility=()=>{syncDayDeskMusic();if(!document.hidden)statsResume();};
@@ -910,7 +924,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   rebuild();update();world.render(0,worldState());gameLoop.start();
   // The first frame was drawn above. Animation scheduling must not block startup.
 
-  const result={g,world,canvas,albumArt,viewMode,root:host,get orientationBlocked(){return orientationBlocked;},destroy(){stopped=true;dartsController?.destroy?.();finishDarts(false);dayDeskMusic.destroy();mobileSettlement.removeEventListener('change',settlementMediaChanged);if(settlementAudio&&settlementAudio.state!=='closed')void settlementAudio.close().catch(()=>{});gameLoop.destroy();observer.disconnect();host.removeEventListener('click',clickHandler);host.removeEventListener('change',changeHandler);document.removeEventListener('keydown',keyHandler);g.setViewServiceActive(false);g.setViewClosingActive(false);viewMode.destroy();clearActionPresentation();actionImpact.destroy();music.destroy();playStats.destroy();clearInterval(statsRefreshTimer);window.removeEventListener('online',statsResume);document.removeEventListener('visibilitychange',statsVisibility);albumArt.destroy();g.save({onlyDirty:true});world.destroy?.();host.remove();}};
+  const result={g,world,canvas,albumArt,viewMode,root:host,get orientationBlocked(){return orientationBlocked;},destroy(){stopped=true;observation.destroy();dartsController?.destroy?.();finishDarts(false);dayDeskMusic.destroy();mobileSettlement.removeEventListener('change',settlementMediaChanged);if(settlementAudio&&settlementAudio.state!=='closed')void settlementAudio.close().catch(()=>{});gameLoop.destroy();observer.disconnect();host.removeEventListener('click',clickHandler);host.removeEventListener('change',changeHandler);document.removeEventListener('keydown',keyHandler);g.setViewServiceActive(false);g.setViewClosingActive(false);viewMode.destroy();clearActionPresentation();actionImpact.destroy();music.destroy();playStats.destroy();clearInterval(statsRefreshTimer);window.removeEventListener('online',statsResume);document.removeEventListener('visibilitychange',statsVisibility);albumArt.destroy();g.save({onlyDirty:true});world.destroy?.();host.remove();}};
   window.simbarGame=g;
   return result;
 }
