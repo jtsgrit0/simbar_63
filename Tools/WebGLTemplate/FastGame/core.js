@@ -855,7 +855,10 @@ export class SimBarGame{
   }
   _floorTick(dt){
     this._ensureReaction();const r=this.reaction,f=this.floor;
-    if(this.playing&&!this.inspection.freezePerformers){const due=Challenges.advance(r,180-this.journey.secondsLeft,true,{canSpawnGuest:!this.chairDancePending&&!this.ffIncidentPending&&!['warning','patrol','exiting'].includes(this.journey.inspection.phase)});for(let i=0;i<due.confetti;i++)this._paper(0);for(let i=0;i<due.tissue;i++)this._paper(1);if(due.guest&&!f.guestSpawned){Floor.spawnGuest(f,this.journey.day%10);this._ensureGuest();this._say('손님 안내 미션! F 키나 버튼을 빠르게 연타하세요.','Guest assistance! Rapidly tap F or the button.');}}
+    if(this.playing&&!this.inspection.freezePerformers){const elapsed=180-this.journey.secondsLeft;
+      const ffPriority=this.owner===1&&(this.ffIncidentPending||
+        !this.journey.ffIncidentLastDay&&!this.journey.guidePending&&elapsed<74);
+      const due=Challenges.advance(r,elapsed,true,{deferGuest:ffPriority,canSpawnGuest:!this.chairDancePending&&!this.ffIncidentPending&&!['warning','patrol','exiting'].includes(this.journey.inspection.phase)});for(let i=0;i<due.confetti;i++)this._paper(0);for(let i=0;i<due.tissue;i++)this._paper(1);if(due.guest&&!f.guestSpawned){Floor.spawnGuest(f,this.journey.day%10);this._ensureGuest();this._say('손님 안내 미션! F 키나 버튼을 빠르게 연타하세요.','Guest assistance! Rapidly tap F or the button.');}}
     this._ensureCleanup();this._tickFloorActors(dt);
     const timeout=Challenges.tick(r,dt,!(this.inspection.freezePerformers&&(r.activeKind===2||f.guestActive)));if(timeout.timedOut){if(f.guestActive)this._feedbackDisappointment(this.actors.find(a=>a.id==='assisted-guest')?.assistedSourceId||'assisted-guest','unsafe',.3);this._say('시간을 놓쳤어요. 잠시 뒤 다시 연타로 대응하세요!','Time ran out. A new response window will appear shortly.');if(timeout.kind===Challenges.Guest&&Floor.missGuest(f))this._startDrunkIncident();}
     if(this.closing){const ready=this.cleanupReadyWorkers,before=f.cleaned,workDt=ready?Math.min(dt,r.cleanupWorkBudget/(ready*3)):0,result=Floor.tick(f,workDt,ready,true);r.cleanupWorkBudget=Math.max(0,r.cleanupWorkBudget-(f.cleaned-before));if(r.cleanupWorkBudget<.001)r.cleanupWorkBudget=0;if(result.cleanupFinished){this.journey.score+=150;this._say('직원 청소 미션 완료!','Staff cleanup mission complete!');}}

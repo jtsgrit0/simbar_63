@@ -69,10 +69,10 @@ export const Challenges={None:0,Cleanup:1,Guest:2,GuestPresses:8,GuestSeconds:6,
     s.timeouts=int(s.timeouts);s.completedRounds=int(s.completedRounds);
     if(s.activeKind!==1&&s.activeKind!==2)this.clear(s);else{s.activeStage=int(s.activeStage,0,s.activeKind===2?2:1000);s.presses=int(s.presses,0,(s.activeKind===1?10:8)-1);s.secondsLeft=clamp(s.secondsLeft,0,s.activeKind===1?7:6);}
   },
-  advance(s,elapsed,running=true,{canSpawnGuest=true}={}){
+  advance(s,elapsed,running=true,{canSpawnGuest=true,deferGuest=false}={}){
     const out={confetti:0,tissue:0,guest:false};if(!s)return out;this.sanitize(s);if(!running||!Number.isFinite(elapsed)||elapsed<0)return out;
     while(s.paperFired<s.paperCount&&s['paperAt'+s.paperFired]<=elapsed){if(s['paperKind'+s.paperFired]===0)out.confetti++;else out.tissue++;s.paperFired++;}
-    if(s.guestScheduled&&!s.guestFired&&s.guestAt<=elapsed){
+    if(!deferGuest&&s.guestScheduled&&!s.guestFired&&s.guestAt<=elapsed){
       if(!s.eventMix||canSpawnGuest){s.guestFired=true;out.guest=true;}
       else if(elapsed>=Math.min(146,s.guestAt+22))s.guestFired=true;
     }

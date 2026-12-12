@@ -207,7 +207,7 @@ const ffBusy=(a,orders)=>!a||a.visible===false||a.role!=='guest'||a.seat||a.seat
   a.festivalLead||a.festivalSupport||a.festivalFormation||orders.some(o=>o.id===a.id);
 export function ffIncidentTime(owner,day,session,seed,lastDay=0){
   if(owner!==1||lastDay>0&&day-lastDay<3)return null;
-  if(lastDay===0)return 48;
+  if(lastDay===0)return 30;
   const roll=chairMix(seed^Math.imul(day,0xc2b2ae35)^Math.imul(session,0x27d4eb2d)^0x46464452);
   return roll%100<34?43+((roll>>>8)%59):null;
 }
@@ -310,7 +310,7 @@ export function tickFFIncident(state,actors,dt){
     }
   }else if(state.phase==='backoff'){
     if(target&&target.visible!==false&&state.elapsed<1.8)ffWalkNear(a,target,actors,dt,1.65,1.65);
-    else ffAdvance(state,'approach',a);
+    else ffAdvance(state,target?.visible===false||!target?'observe':'approach',a);
   }else if(state.phase==='observe'){
     a.action='listen';a.moving=false;
   }else if(state.phase==='intervene'){
