@@ -3,7 +3,7 @@
  * in core.js. Employee movement, guest exit, paper debt and rewards are unchanged. */
 import {ownerVenue,PET_VIP_SEATS} from './owner-venues.js';
 import {audienceIdentity,authoredFrame,drawWholePatron,drawVipSeatedPatron} from './patron-models.js';
-import {menuForOwner} from './petsounds-menu.js';
+import {menuForOwner,venueOrderIconRects} from './petsounds-menu.js';
 import {createSeasonalDecor,drawSeasonalLayer} from './seasonal-decor.js';
 import {performingRoster,performingFrame,bandPerformanceProfile,fictionalStageLights} from './band-models.js';
 const REF_W=960,REF_H=558,ORTHO=8.4;
@@ -327,13 +327,13 @@ export function pixelBandJump(role,action,seconds,active=true,intensity=1){
 
 // Orders are the source of truth: serving, expiration or closing removes the
 // bubble on the next painted frame, without a separate presentation timer.
-export function pixelPendingOrders(state={},columns=6){
+export function pixelPendingOrders(state={}){
   if(state.phase!=='playing')return[];
   const actors=new Map((state.actors||[]).filter(a=>a.visible!==false).map(a=>[a.id,a])),seen=new Set();
   const menu=menuForOwner(state.owner);
   return(state.orders||[]).flatMap(order=>{
     const actor=actors.get(order.id),item=order.item;
-    if(!actor||seen.has(order.id)||!Number.isInteger(item)||item<0||!menu[item]||item>=columns&&state.owner!==2)return[];
+    if(!actor||seen.has(order.id)||!Number.isInteger(item)||item<0||!menu[item])return[];
     seen.add(order.id);return[{actor,item}];
   });
 }
@@ -350,8 +350,8 @@ export function pixelOrderBubbleLayout(actor,point,meta={}){
 }
 
 // The card and its short tail move together with the customer's head.
-export function pixelOrderBubblePlacements(state,pointFor,meta={},columns=6){
-  return pixelPendingOrders(state,columns).map(order=>{
+export function pixelOrderBubblePlacements(state,pointFor,meta={}){
+  return pixelPendingOrders(state).map(order=>{
     const base=pixelOrderBubbleLayout(order.actor,pointFor(order.actor),meta);
     const tipX=base.x+base.width/2,tipY=base.y+base.height+base.tail;
     return{...order,...base,tipX,tipY,neckX:tipX};
@@ -752,9 +752,8 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
   }
   function orderBubbles(state){
     const definition=assets.spriteMeta?.atlases?.orders,columns=definition?.columns||6;
-    const orders=pixelOrderBubblePlacements(state,a=>actorPoint(a,finite(a.y)),assets.spriteMeta,columns);if(!orders.length)return;
+    const orders=pixelOrderBubblePlacements(state,a=>actorPoint(a,finite(a.y)),assets.spriteMeta);if(!orders.length)return;
     const sheet=assets.atlases?.orders;
-    if(!ready(sheet))throw new Error('The order icon atlas must finish loading before orders are shown.');
     const fw=definition?.frameWidth||32,fh=definition?.frameHeight||32;
     const menu=menuForOwner(state.owner);
     // Keep the first order readable when head-anchored cards overlap.
@@ -765,7 +764,12 @@ export function createWorld(canvas,{assets={},getState=()=>({})}={}){
       polygon(ctx,[{x:cx-4,y:y+h-1},{x:cx+4,y:y+h-1},{x:b.tipX,y:b.tipY}],'#182333');
       ctx.fillStyle='#fff5d8';ctx.fillRect(x+2,y+1,w-4,h-2);ctx.fillRect(x+1,y+2,w-2,h-4);
       polygon(ctx,[{x:cx-2,y:y+h-1},{x:cx+2,y:y+h-1},{x:b.tipX,y:b.tipY-2}],'#fff5d8');
-      if(b.item<columns)ctx.drawImage(sheet,b.item*fw,0,fw,fh,x+4,y+2,24,24);
+      const icon=venueOrderIconRects(state.owner,menu[b.item]);
+      if(icon){
+        ctx.save();ctx.translate(x+4,y+2);ctx.scale(1.5,1.5);
+        for(const [color,dx,dy,w,h] of icon){ctx.fillStyle=color;ctx.fillRect(dx,dy,w,h);}
+        ctx.restore();
+      }else if(b.item<columns&&ready(sheet))ctx.drawImage(sheet,b.item*fw,0,fw,fh,x+4,y+2,24,24);
       else drawMenuCategoryIcon(menu[b.item],x+4,y+2);
 
     }

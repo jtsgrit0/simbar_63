@@ -7,7 +7,7 @@ import {PlayStats} from './play-stats.js';
 import {playStatsConfig} from './play-stats-config.js';
 import {AlbumArtLoader} from './album-art.js';
 import {OWNER_VENUES,ownerVenue,VENUE_PROPS} from './owner-venues.js';
-import {PET_SOUNDS_MENU_GROUPS} from './petsounds-menu.js';
+import {PET_SOUNDS_MENU_GROUPS,venueOrderIconRects} from './petsounds-menu.js';
 import {DayDeskMusic} from './daydesk-music.js';
 import {petOrderManager} from './pet-order-manager.js';
 import {Audience} from './audience.js';
@@ -594,19 +594,10 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
       t('Oops, I made the wrong one. The guest ordered ',"\uc557, \uc798\ubabb \ub9cc\ub4e4\uc5c8\ub124. \uc190\ub2d8 \uc8fc\ubb38\uc740 ")+requested+t('.','!'):
       t('Oops! This guest ordered ',"\uc557, \uc774 \uc190\ub2d8 \uc8fc\ubb38\uc740 ")+requested+t('!',"\uc600\uc5b4!");
   }
-  function ffOrderIcon(row){
-    if(g.owner===0){
-      const art={
-        beer:'<path fill="#bbc7cc" d="M4 2h8v12H4z"/><path fill="#daa242" d="M4 5h8v6H4z"/><path fill="#fdf1b3" d="M5 6h6v2H5z"/>',
-        highball:'<path fill="#c5ddeb" d="M4 2h8l-1 13H5z"/><path fill="#d9b65b" d="M5 8h6l-1 6H6z"/><path fill="#f9e07e" d="M9 2h4v3H9z"/><path fill="#eaf6fb" d="M6 5h2v3H6z"/>',
-        tequila:'<path fill="#d3dce4" d="M1 6h4l-.5 7h-3zM6 6h4l-.5 7h-3zM11 6h4l-.5 7h-3z"/><path fill="#e6ba69" d="M2 9h2v3H2zM7 9h2v3H7zM12 9h2v3h-2z"/><path fill="#f1d25f" d="M8 3h5v2H8z"/>'
-      }[row.icon];
-      return art?'<svg class="ff-menu-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">'+art+'</svg>':'';
-    }
-    if(g.owner!==1)return '';
-    const beer=row.en==='Bottled Beer';
-    const body=beer?'<path fill="#c08432" d="M6 1h4v4l2 3v7H4V8l2-3z"/><path fill="#fff0bd" d="M5 9h6v3H5z"/>':
-      '<path fill="#ceddeb" d="M3 3h10l-2 11H5z"/><path fill="'+(row.en==='Punk Cocktail'?'#df4f75':row.en==='Rock N Roll Cocktail'?'#a480dc':row.en==='Rum & Coke'?'#aa5c36':row.en==='Screwdriver'?'#ec9d40':'#9bca92')+'" d="M4 7h8l-1.4 6H5.4z"/><path fill="#f9e091" d="M9 2h4v2H9z"/>';
+  function venueOrderIcon(row){
+    const rects=venueOrderIconRects(g.owner,row);
+    if(!rects)return '';
+    const body=rects.map(([color,x,y,w,h])=>`<rect fill="${color}" x="${x}" y="${y}" width="${w}" height="${h}"/>`).join('');
     return '<svg class="ff-menu-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">'+body+'</svg>';
   }
   function petOrderPreview(order){
@@ -629,7 +620,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     const manager=petOrderManager(g,true);
     const message=correction?petCorrectionText(correction,manager):'';
     const portrait=manager&&correction?{mood:'embarrassed',line:message}:manager;
-    return `<section class="pet-three-preview${manager?' has-floor-manager':''}" id="order-dialog" role="dialog" aria-modal="false" aria-label="${t('Guest order','\uc190\ub2d8 \uc8fc\ubb38')}">${managerMarkup(portrait)}${!portrait&&correction?'<p class="pet-order-inline-hint">'+esc(message)+'</p>':''}<div class="pet-three-head"><span>${t('ORDER','\uc8fc\ubb38')}</span><strong>${order?esc(name(g.menuEntry(order.item))):t('No orders yet','\uc544\uc9c1 \uc8fc\ubb38\uc774 \uc5c6\uc5b4\uc694')}</strong>${button('ui:close','&#215;',{},'class="pet-three-x" aria-label="'+t('Close orders','\uc8fc\ubb38 \ub2eb\uae30')+'"')}</div><div class="pet-three-row">${choices.map(row=>button('menuItem',`<span>${ffOrderIcon(row)}${esc(name(row))}</span><b>${esc(money(row.price))}</b>`,{item:row.index,orderId:order?.id},(!order?'disabled ':'')+(correction?.item===row.index?'class="pet-order-wrong" data-pet-warning="'+correction.serial+'"':''))).join('')}</div></section>`;
+    return `<section class="pet-three-preview${manager?' has-floor-manager':''}" id="order-dialog" role="dialog" aria-modal="false" aria-label="${t('Guest order','\uc190\ub2d8 \uc8fc\ubb38')}">${managerMarkup(portrait)}${!portrait&&correction?'<p class="pet-order-inline-hint">'+esc(message)+'</p>':''}<div class="pet-three-head"><span>${t('ORDER','\uc8fc\ubb38')}</span><strong>${order?esc(name(g.menuEntry(order.item))):t('No orders yet','\uc544\uc9c1 \uc8fc\ubb38\uc774 \uc5c6\uc5b4\uc694')}</strong>${button('ui:close','&#215;',{},'class="pet-three-x" aria-label="'+t('Close orders','\uc8fc\ubb38 \ub2eb\uae30')+'"')}</div><div class="pet-three-row">${choices.map(row=>button('menuItem',`<span>${venueOrderIcon(row)}${esc(name(row))}</span><b>${esc(money(row.price))}</b>`,{item:row.index,orderId:order?.id},(!order?'disabled ':'')+(correction?.item===row.index?'class="pet-order-wrong" data-pet-warning="'+correction.serial+'"':''))).join('')}</div></section>`;
   }
   function service(){const o=g.orders[0];if(o)announcedOrders.add(o);if(directVenue())return petOrderPreview(o);const manager=petOrderManager(g);return `<div class="order-dialog-shade bottom-service-dock"><section class="order-dialog bottom-order-dialog${g.owner===2?' pet-order-compact pet-order-detached':''}" id="order-dialog" role="dialog" aria-modal="false" aria-label="${t('Guest order','손님 주문')}"><div class="order-summary${manager?' with-pet-manager':''}">${managerMarkup(manager)}<span class="order-guest">${o?esc(o.name):t('Enjoy the show','공연을 즐겨 주세요')}</span><strong class="order-request">${o?esc(name(g.menuEntry(o.item))):t('No open orders','아직 주문이 없어요')}</strong><span class="order-patience" data-bind="frontPatience"></span></div><div class="order-dialog-actions">${g.owner===2?button('ui:petCatalog',t('MENU','메뉴 보기'),{},'class="pet-menu-open"'):''}${button('prepare',mobileSettlement.matches?t('PREPARE ORDER','\uc8fc\ubb38 \uc900\ube44'):t('PREPARE ORDER / E','주문 준비 / E'),{},o?'':'disabled')}${button('ui:close',t('RETURN TO VENUE','공연장 복귀'),{},'class="order-return"')}</div></section></div>`;}
   function petCatalog(){

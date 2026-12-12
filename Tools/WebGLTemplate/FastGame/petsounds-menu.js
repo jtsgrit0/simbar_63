@@ -45,3 +45,30 @@ const freebirdReference = [[8,"\uce94\ub9e5\uc8fc","Canned Beer","beer"],[12,"\u
 const freebirdMenu = Object.freeze(catalog.drinks.concat(freebirdReference.map(([price,ko,en,icon],i)=>
   Object.freeze({index:catalog.drinks.length+i,price,ko,en,name:ko,nameEnglish:en,isFood:false,icon}))));
 export const freebirdMenuForOrders = Object.freeze(freebirdMenu.slice(catalog.drinks.length));
+
+const orderGlass=(shade,garnish)=>[
+  ['#283345',3,3,10,2],['#495e6b',4,5,8,8],['#283345',5,13,6,1],
+  ['#bddaea',5,5,6,3],[shade,5,8,6,4],['#eaf1ef',6,6,2,2],[garnish,9,2,4,3]
+];
+const bottledBeerIcon=[
+  ['#32273a',6,1,4,5],['#32273a',4,6,8,9],['#ac6c2d',5,7,6,7],
+  ['#efd6a0',5,9,6,3],['#d2b585',6,2,4,1]
+];
+const cannedBeerIcon=[
+  ['#35404e',4,2,8,12],['#b9cad5',5,2,6,2],['#b8842e',5,5,6,6],
+  ['#ffe7a5',5,6,6,2],['#b9cad5',5,12,6,2]
+];
+const tequilaIcon=[0,5,10].flatMap(x=>[
+  ['#35404e',x+1,6,4,7],['#b9d2dc',x+2,7,2,2],['#d4a252',x+2,9,2,3]
+]).concat([['#a98126',8,3,5,2],['#f8de6d',9,3,3,1]]);
+const venueOrderIcons=Object.freeze({
+  'Bottled Beer':bottledBeerIcon,'Canned Beer':cannedBeerIcon,
+  'Rum & Coke':orderGlass('#754126','#e4bb74'),
+  'Gin & Tonic':orderGlass('#438455','#a9dc75'),
+  'Screwdriver':orderGlass('#d58523','#ffca64'),
+  'Punk Cocktail':orderGlass('#be325e','#f48fb3'),
+  'Rock N Roll Cocktail':orderGlass('#7551aa','#cb9be8'),
+  'Highball':orderGlass('#af9542','#f8df72'),
+  'Lemon Tequila Trio':tequilaIcon
+});
+export const venueOrderIconRects=(owner,item)=>owner!==2&&item&&Object.hasOwn(venueOrderIcons,item.en)?venueOrderIcons[item.en]:null;
