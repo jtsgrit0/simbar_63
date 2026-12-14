@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0b0917">
+  <title>SIMBAR · Three Venues</title>
+  <link rel="icon" href="TemplateData/simbar-title-logo.png">
+  <link rel="preload" href="TemplateData/simbar-loading-live-v4.webp" as="image">
+  <style>
+    html,body { width:100%; height:100%; margin:0; background:#080611; overflow:hidden }
+    body { display:grid; place-items:center; height:100vh; height:100dvh }
+    #unity-stage { position:relative; width:min(100vw,177.7777778vh); width:min(100vw,177.7777778dvh); aspect-ratio:16/9; container-type:inline-size }
+    #unity-canvas { display:block; width:100%; height:100%; outline:none; touch-action:none }
+    #startup { position:absolute; inset:0; color:#fff2e0; background:#0b0917; user-select:none; pointer-events:none }
+    #startup .scene { position:absolute; inset:0; width:100%; height:100% }
+    #startup .logo { position:absolute; left:9.3125%; top:16.2222%; width:31.4375%; height:auto }
+    #message { position:absolute; top:87.3%; left:5%; width:40%; text-align:center; text-shadow:0 2px 3px #080611; white-space:nowrap }
+    #message p { margin:0; font:600 clamp(10px,1.75cqw,28px)/1.16 system-ui,sans-serif }
+    #message small { display:block; margin-top:.45cqw; font:500 clamp(7px,.88cqw,14px)/1 monospace; color:#d6a286; letter-spacing:.16em }
+    #track { width:13.2cqw; margin:1.25cqw auto 0; height:max(2px,.25cqw) }
+    #track,#bar { background:linear-gradient(90deg,#574052 72%,transparent 72%) 0 0/1.1cqw 100% repeat-x }
+    #bar { height:100%; width:0; background-image:linear-gradient(90deg,#ffde9f 72%,transparent 72%) }
+    #retry { border:1px solid #71887b; border-radius:5px; background:#38705f; color:white; padding:.4em 1.3em; font:bold clamp(10px,1.1cqw,18px) system-ui,sans-serif; cursor:pointer; pointer-events:auto }
+    #message.failed { top:82% }
+    #message.failed p { font-size:clamp(9px,1.3cqw,22px); margin-bottom:1cqw }
+  </style>
+</head>
+<body>
+  <main id="unity-stage" data-state="loading">
+    <canvas id="unity-canvas" width="1920" height="1080" tabindex="0" aria-label="SIMBAR"></canvas>
+    <div id="startup">
+      <img class="scene" alt="" width="1600" height="900" src="TemplateData/simbar-loading-live-v4.webp">
+      <img class="logo" alt="SIMBAR Indie Live Club Tycoon" width="570" height="218" src="TemplateData/simbar-title-logo.png">
+      <div id="message" role="status">
+        <p id="caption">게임을 불러오는 중입니다.</p>
+        <small lang="en" id="percent">LOADING GAME · 0%</small>
+        <div id="track" role="progressbar" aria-label="게임 로딩" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="bar"></div></div>
+        <button id="retry" hidden>다시 시도 / Try again</button>
+      </div>
+    </div>
+  </main>
+  <script>
+    (() => {
+      const $ = id => document.getElementById(id);
+      const canvas = $('unity-canvas');
+      const stage = $('unity-stage');
+      function failed(reason) {
+        console.error('Unity startup failed', reason);
+        stage.dataset.state = 'failed';
+        $('message').className = 'failed';
+        $('caption').textContent = '게임을 불러오지 못했습니다.';
+        $('percent').remove();
+        $('track').remove();
+        $('retry').hidden = false;
+        $('retry').onclick = () => location.reload();
+      }
+      // GitHub transport only. Verify the original Unity archive before passing it to the loader.
+      function progress(value) {
+        const percent = Math.round(100 * Math.max(0, Math.min(1, value)));
+        $('bar').style.width = percent + '%';
+        $('percent').textContent = 'LOADING GAME · ' + percent + '%';
+        $('track').setAttribute('aria-valuenow', String(percent));
+      }
+      async function unityArchive() {
+        let received = 0;
+        const chunks = await Promise.all([1, 2].map(async i => {
+          const res = await fetch('Build/9713173480ce04aa3e3fdfb4d974b084.data.part' + i);
+          if (!res.ok) throw Error('Unity data part ' + i + ' HTTP ' + res.status);
+          const bytes = await res.arrayBuffer();
+          received += bytes.byteLength;
+          progress(0.53 * received / 47704997);
+          return bytes;
+        }));
+        const archive = new Blob(chunks, {type:'application/octet-stream'});
+        if (archive.size !== 47704997) throw Error('Incomplete Unity data archive');
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await archive.arrayBuffer()));
+        if (Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('') !== 'b9a36ee5b17321ed2b90ef39030cdcb6df37d044cfea92633d7ab9802897850c')
+          throw Error('Unity data archive digest mismatch');
+        return URL.createObjectURL(archive);
+      }
+      const loader = document.createElement('script');
+      loader.src = 'Build/5f0883282cf89e7cf139a4dd5735b443.loader.js';
+      loader.onerror = failed;
+      loader.onload = async () => {
+        let url;
+        try {
+          url = await unityArchive();
+          await createUnityInstance(canvas, {
+            arguments: [],
+            dataUrl: url,
+            cacheControl: path => path.startsWith('blob:') ? 'no-store' : 'must-revalidate',
+            frameworkUrl: 'Build/da59a974175cf8e5b79c0df480499902.framework.js',
+            codeUrl: 'Build/f0d137f1a6235d2b90c26bfd280bf99e.wasm',
+            streamingAssetsUrl: 'StreamingAssets',
+            companyName: "SIMBAR",
+            productName: "SIMBAR FF Live",
+            productVersion: "0.1.0",
+            matchWebGLToCanvasSize: true,
+            devicePixelRatio: 1
+          }, value => progress(0.53 + 0.47 * value));
+          $('startup').remove();
+          stage.dataset.state = 'ready';
+          canvas.focus({preventScroll:true});
+        } catch(error) { failed(error); }
+        finally { if (url) URL.revokeObjectURL(url); }
+      };
+      document.body.appendChild(loader);
+    })();
+  </script>
+</body>
+</html>
