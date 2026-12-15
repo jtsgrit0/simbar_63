@@ -11,7 +11,7 @@
     html,body { width:100%; height:100%; margin:0; background:#080611; overflow:hidden }
     body { display:grid; place-items:center; height:100vh; height:100dvh }
     #unity-stage { position:relative; width:min(100vw,177.7777778vh); width:min(100vw,177.7777778dvh); aspect-ratio:16/9; container-type:inline-size }
-    #unity-canvas { display:block; width:100%; height:100%; outline:none; touch-action:none }
+    #unity-canvas { display:block; width:100%; height:100%; outline:none; touch-action:none; image-rendering:pixelated }
     #startup { position:absolute; inset:0; color:#fff2e0; background:#0b0917; user-select:none; pointer-events:none }
     #startup .scene { position:absolute; inset:0; width:100%; height:100% }
     #startup .logo { position:absolute; left:9.3125%; top:16.2222%; width:31.4375%; height:auto }
@@ -65,22 +65,22 @@
       async function unityArchive() {
         let received = 0;
         const chunks = await Promise.all([1, 2].map(async i => {
-          const res = await fetch('Build/9713173480ce04aa3e3fdfb4d974b084.data.part' + i);
+          const res = await fetch('Build/34575984e02816c3f7482e10fb506632.data.part' + i);
           if (!res.ok) throw Error('Unity data part ' + i + ' HTTP ' + res.status);
           const bytes = await res.arrayBuffer();
           received += bytes.byteLength;
-          progress(0.53 * received / 47704997);
+          progress(0.53 * received / 47705257);
           return bytes;
         }));
         const archive = new Blob(chunks, {type:'application/octet-stream'});
-        if (archive.size !== 47704997) throw Error('Incomplete Unity data archive');
+        if (archive.size !== 47705257) throw Error('Incomplete Unity data archive');
         const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await archive.arrayBuffer()));
-        if (Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('') !== 'b9a36ee5b17321ed2b90ef39030cdcb6df37d044cfea92633d7ab9802897850c')
+        if (Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('') !== 'b791953c5d37053a430b47e5dd813f54491a12e4e517ccc5f68e18776b21b898')
           throw Error('Unity data archive digest mismatch');
         return URL.createObjectURL(archive);
       }
       const loader = document.createElement('script');
-      loader.src = 'Build/5f0883282cf89e7cf139a4dd5735b443.loader.js';
+      loader.src = 'Build/71d5865bfcfcbe84c180682ac4b74a02.loader.js';
       loader.onerror = failed;
       loader.onload = async () => {
         let url;
@@ -90,14 +90,14 @@
             arguments: [],
             dataUrl: url,
             cacheControl: path => path.startsWith('blob:') ? 'no-store' : 'must-revalidate',
-            frameworkUrl: 'Build/da59a974175cf8e5b79c0df480499902.framework.js',
-            codeUrl: 'Build/f0d137f1a6235d2b90c26bfd280bf99e.wasm',
+            frameworkUrl: 'Build/06b92da74f01a4b5e20e62dffa4e5aa4.framework.js',
+            codeUrl: 'Build/f5a34e05a07a8a7003eb76e1cd246d89.wasm',
             streamingAssetsUrl: 'StreamingAssets',
             companyName: "SIMBAR",
             productName: "SIMBAR FF Live",
             productVersion: "0.1.0",
-            matchWebGLToCanvasSize: true,
-            devicePixelRatio: 1
+            // No fixed DPR override. Unity tracks the display's current pixel ratio.
+            matchWebGLToCanvasSize: true
           }, value => progress(0.53 + 0.47 * value));
           $('startup').remove();
           stage.dataset.state = 'ready';
