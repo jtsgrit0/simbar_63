@@ -1,0 +1,16 @@
+{
+  "version": "5561211822ef8c09",
+  "algorithm": "sha256",
+  "files": [
+    {
+      "path": "daydesk-audio/edison-metal.m4a",
+      "bytes": 85131,
+      "sha256": "4c1b3d96ac8c3f7525e2d99aa7fc4f3b5ee4507a84c3e7dd60ba22fdb8cedff8"
+    },
+    {
+      "path": "daydesk-audio/jaiden-jazz.m4a",
+      "bytes": 144432,
+      "sha256": "b4616d1ca00562238e1b011855f5e132b00b9d2f8c76cb147ca7b5ee3094129d"
+    }
+  ]
+}
