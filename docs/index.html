@@ -19,6 +19,7 @@
       const display=new URL('mobile-landscape.html',location.href);
       display.search=location.search;
       display.hash=location.hash;
+      window.simbarAnalyticsRedirecting=true;
       location.replace(display);
     })();
   </script>
@@ -116,6 +117,7 @@
     @media(prefers-reduced-motion:reduce){.loading-intro .loading-pulse:after{animation:none;transform:translateX(40%)}}
   </style>
   <script>window.simbarPlayerReady=new Promise((resolve,reject)=>{window.__simbarResolve=resolve;window.__simbarReject=reject});window.simbarPlayerReady.catch(()=>{});</script>
+  <script defer src="simbar-analytics.js?v=1"></script>
 </head>
 <body>
   <main id="game-shell" data-player-state="loading">

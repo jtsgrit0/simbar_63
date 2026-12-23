@@ -223,6 +223,10 @@ def prepare_native_pages(source=SOURCE, output=PROJECT / "docs", *, template=TEM
              .replace("__SIMBAR_STYLESHEET__", "TemplateData/style.css?v=" + digest(stylesheet)[:16]))
     if "__SIMBAR_" in index:
         raise RuntimeError("Unresolved native HTML template placeholder.")
+    # Analytics is only enabled on the consent-gated public main entry point.
+    if output == (PROJECT / "docs").resolve() and (output / "simbar-analytics.js").is_file():
+        index = index.replace("location.replace(display);", "window.simbarAnalyticsRedirecting=true; location.replace(display);")
+        index = index.replace("</head>", '  <script defer src="simbar-analytics.js?v=1"></script>\n</head>')
     # Preserve unrelated project mockups, the Unity fallback and prior release.
     (output / "index.html").write_text(index, encoding="utf-8", newline="\n")
     shutil.copyfile(source / "mobile-landscape.html", output / "mobile-landscape.html")
