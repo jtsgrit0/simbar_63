@@ -16,7 +16,7 @@ from patron_release_pins import atlas_bytes, pin
 
 EXPECTED_IDS = {f"track_{n:03}" for n in range(1, 6)}
 PINNED_STATIC=frozenset(('OFL.txt', 'font.woff2', 'vendor/HLS-LICENSE.txt', 'vendor/HLS-NOTICE.txt', 'vendor/hls-light.js'))
-DAYDESK_LOOPS=frozenset(('daydesk-audio/edison-metal.m4a', 'daydesk-audio/jaiden-jazz.m4a', 'daydesk-audio/jessy-alt-rock.m4a'))
+DAYDESK_LOOPS=frozenset(('daydesk-audio/edison-metal.m4a', 'daydesk-audio/jaiden-jazz.m4a', 'daydesk-audio/jessy-alt-rock.m4a', 'daydesk-audio/mobile-jessy-alt-rock.m4a', 'daydesk-audio/mobile-edison-metal.m4a', 'daydesk-audio/mobile-jaiden-jazz.m4a'))
 DISABLED_HOST = b"audio-disabled.invalid"
 
 

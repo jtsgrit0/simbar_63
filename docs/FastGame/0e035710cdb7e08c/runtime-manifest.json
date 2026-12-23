@@ -1,0 +1,21 @@
+{
+  "version": "0e035710cdb7e08c",
+  "algorithm": "sha256",
+  "files": [
+    {
+      "path": "daydesk-audio/mobile-edison-metal.m4a",
+      "bytes": 1529461,
+      "sha256": "ba32fe26632b9f62fa5f12e37864dce966613913fe3256d523a40bd74faf15d6"
+    },
+    {
+      "path": "daydesk-audio/mobile-jaiden-jazz.m4a",
+      "bytes": 1539779,
+      "sha256": "f26ce7080c4df91a1e8016424a0dda59854801eec34b717dccb720f2374bbe3f"
+    },
+    {
+      "path": "daydesk-audio/mobile-jessy-alt-rock.m4a",
+      "bytes": 1635064,
+      "sha256": "385abbc7d99ab3da053e3b76b743ee00f7dac5607c850497ae4a75e2bb40fa63"
+    }
+  ]
+}

@@ -3,6 +3,11 @@ const tracks=Object.freeze([
   'daydesk-audio/edison-metal.m4a',
   'daydesk-audio/jaiden-jazz.m4a'
 ]);
+const mobileTracks=Object.freeze([
+  'daydesk-audio/mobile-jessy-alt-rock.m4a',
+  'daydesk-audio/mobile-edison-metal.m4a',
+  'daydesk-audio/mobile-jaiden-jazz.m4a'
+]);
 
 function mobileMedia(){
   const n=globalThis.navigator;
@@ -15,14 +20,14 @@ export class DayDeskMusic {
   constructor({useMedia=mobileMedia()}={}){
     this.usesMedia=useMedia;
     this.media=null;this.mediaUrl='';this.mediaUnlocked=false;
-    this.mediaPending=0;this.mediaSerial=0;this.mediaAttempted=false;
+    this.mediaPending=0;this.mediaSerial=0;this.mediaAttempted=false;this.mediaSuspended=false;
     this.context=null;this.owner=-1;this.voice=null;this.gain=null;
     this.buffers=new Map();this.pending=null;this.failed=false;
   }
   sync(owner,trigger=false){
     if(!Number.isInteger(owner)||!tracks[owner]){this.stop();return;}
     if(owner!==this.owner){this.stop();this.owner=owner;}
-    if(this.usesMedia){this.syncMedia(trigger);return;}
+    if(this.usesMedia){this.mediaSuspended=false;this.syncMedia(trigger);return;}
     if(trigger){
       this.failed=false;
       try{
@@ -52,7 +57,7 @@ export class DayDeskMusic {
         try{audio.volume=.65;}catch{}
         this.media=audio;
       }
-      const audio=this.media,url=new URL(tracks[this.owner],import.meta.url).href;
+      const audio=this.media,url=new URL(mobileTracks[this.owner],import.meta.url).href;
       if(url!==this.mediaUrl){
         this.mediaUrl=url;audio.src=url;
       }else if(trigger&&audio.error){audio.load();}
@@ -70,7 +75,15 @@ export class DayDeskMusic {
       else done(false);
     }catch{this.mediaPending=0;this.mediaAttempted=true;this.failed=true;}
   }
+  suspend(){
+    if(!this.usesMedia){this.stop();return;}
+    if(this.owner<0||this.mediaSuspended)return;
+    this.mediaSuspended=true;
+    this.mediaPending=0;this.mediaSerial++;this.mediaAttempted=false;this.failed=false;
+    try{this.media?.pause();}catch{}
+  }
   stopMedia(){
+    this.mediaSuspended=false;
     this.mediaPending=0;this.mediaSerial++;
     this.mediaAttempted=false;
     if(!this.media)return;

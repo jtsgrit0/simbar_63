@@ -35,6 +35,9 @@ DAYDESK_AUDIO = frozenset({
     "daydesk-audio/jessy-alt-rock.m4a",
     "daydesk-audio/edison-metal.m4a",
     "daydesk-audio/jaiden-jazz.m4a",
+    "daydesk-audio/mobile-jessy-alt-rock.m4a",
+    "daydesk-audio/mobile-edison-metal.m4a",
+    "daydesk-audio/mobile-jaiden-jazz.m4a",
 })
 
 

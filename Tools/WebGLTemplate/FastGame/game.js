@@ -261,7 +261,11 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     return result;
   }});
   const dayDeskMusic=new DayDeskMusic();
-  const syncDayDeskMusic=(gesture=false)=>dayDeskMusic.sync(!stopped&&!orientationBlocked&&!document.hidden&&!showcaseDesk.externalAudio&&g.phase==='planning'?g.owner:-1,gesture);
+  const syncDayDeskMusic=(gesture=false)=>{
+    if(stopped||g.phase!=='planning'||showcaseDesk.externalAudio){dayDeskMusic.stop();return;}
+    if(orientationBlocked||document.hidden){dayDeskMusic.suspend();return;}
+    dayDeskMusic.sync(g.owner,gesture);
+  };
   const icon=(key,alt='')=>`<img class="hud-icon" src="${esc(asset('icons/'+key+'.png'))}" alt="${esc(alt)}" draggable="false">`;
   const worldState=()=>({...g.state,owner:g.owner,goldenBell:!orientationBlocked&&!dartsActive?g.goldenBellPresentation:null,phase:g.phase,paused:g.paused||orientationBlocked,showcaseBandId:g.journey.showcaseSelection?.models?.[currentShowcaseBand()]||currentShowcaseBand(),journey:g.journey,floor:g.floor,reaction:g.reaction,inspection:g.inspection,actors:g.actors,orders:g.orders,effects:g.effects,wallWaves:g._festivalFormation?.wallWaves,elapsed:g.elapsed,cleanupReadyWorkers:g.cleanupReadyWorkers,guestExitFinished:g.guestExitFinished});
   const world=createWorld(canvas,{assets,getState:worldState});
