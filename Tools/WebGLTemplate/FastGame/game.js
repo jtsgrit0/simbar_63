@@ -926,7 +926,23 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
       hudRoot.querySelector('.menu-ready')?.focus({preventScroll:true});
     }
   }else if(action.startsWith('ui:'))uiAction(action.slice(3),p);else{if(['menuItem','prepare'].includes(action)&&ui.menu==='service')closeMenu();if(['lobby','next','retry','start','continue','resume'].includes(action))ui.menu=null;const result=run(action,p);if(action==='menuItem'&&!result.success&&result.code==='wrong_item')ui.pendingService=true;if(action==='playlist'&&allowedTracks().includes(p.index)){run('musicState',{paused:false});music.select();}}if(g.phase!=='planning')dayDeskMusic.stop();if(!['ui:viewMode','ui:darts','festival'].includes(action))wakeAudio();warmRelevantPatrons();}
-  const clickHandler=e=>{const b=e.target.closest('[data-action]');if(!b||!host.contains(b)||b.disabled)return;if(e.isTrusted&&!['ui:musicToggle','festival'].includes(b.dataset.action))wakeSettlementSound();handleAction(b.dataset.action,b.dataset.action==='pourStop'?{stamp:e.timeStamp}:JSON.parse(b.dataset.payload||'{}'),b);if(e.isTrusted)syncDayDeskMusic(true);};
+  const clickHandler=e=>{
+    const b=e.target.closest('[data-action]'),trusted=e.isTrusted;
+    if(!b||!host.contains(b)||b.disabled){
+      if(trusted&&dayDeskMusic.usesMedia&&g.phase==='planning')syncDayDeskMusic(true);
+      return;
+    }
+    const mayWake=trusted&&!['ui:musicToggle','festival'].includes(b.dataset.action);
+    const before=g.phase;
+    if(mayWake&&!dayDeskMusic.usesMedia)wakeSettlementSound();
+    handleAction(b.dataset.action,b.dataset.action==='pourStop'?{stamp:e.timeStamp}:JSON.parse(b.dataset.payload||'{}'),b);
+    if(trusted){
+      // Reset previous external audition only on entering a fresh planning room.
+      if(dayDeskMusic.usesMedia&&before!=='planning'&&g.phase==='planning'&&showcaseDesk.externalAudio)showcaseDesk.reset();
+      syncDayDeskMusic(true);
+      if(mayWake&&dayDeskMusic.usesMedia&&['playing','closing','guide','results'].includes(g.phase))wakeSettlementSound();
+    }
+  };
   const changeHandler=e=>{if(orientationBlocked)return;if(e.target.matches('[data-pet-menu-group]')){if(PET_SOUNDS_MENU_GROUPS.some(group=>group.id===e.target.value)){ui.petMenuGroup=e.target.value;const list=css.querySelector('.pet-catalog-scroll');if(list)list.scrollTop=0;dirty=true;}return;}};
   const keyHandler=e=>{if(dartsActive){if(!orientationBlocked&&dartsController?.handleKey(e))return;if(!orientationBlocked&&!dartsController&&e.key==='Escape')finishDarts();return;}if(orientationBlocked||showcaseDesk.active||viewMode.transitioning)return;if(viewMode.viewing){if(ui.menu==='settings'&&e.key==='Escape'&&!e.repeat){e.preventDefault();closeMenu();}return;}if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))return;const key=e.key.toLowerCase();
   if(directVenue()&&key===' '&&e.target.closest?.('.pet-three-preview button'))return;

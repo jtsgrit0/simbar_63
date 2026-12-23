@@ -4,14 +4,25 @@ const tracks=Object.freeze([
   'daydesk-audio/jaiden-jazz.m4a'
 ]);
 
+function mobileMedia(){
+  const n=globalThis.navigator;
+  return !!(n&&(n.userAgentData?.mobile||n.userAgentData?.platform==='Android'||
+    /Android|iPhone|iPod|iPad/i.test(n.userAgent||'')||
+    (n.platform==='MacIntel'&&n.maxTouchPoints>1)));
+}
+
 export class DayDeskMusic {
-  constructor(){
+  constructor({useMedia=mobileMedia()}={}){
+    this.usesMedia=useMedia;
+    this.media=null;this.mediaUrl='';this.mediaUnlocked=false;
+    this.mediaPending=0;this.mediaSerial=0;this.mediaAttempted=false;
     this.context=null;this.owner=-1;this.voice=null;this.gain=null;
     this.buffers=new Map();this.pending=null;this.failed=false;
   }
   sync(owner,trigger=false){
     if(!Number.isInteger(owner)||!tracks[owner]){this.stop();return;}
     if(owner!==this.owner){this.stop();this.owner=owner;}
+    if(this.usesMedia){this.syncMedia(trigger);return;}
     if(trigger){
       this.failed=false;
       try{
@@ -27,6 +38,44 @@ export class DayDeskMusic {
     if(cached){this.play(cached);return;}
     const request=new AbortController();this.pending=request;
     void this.load(owner,context,request);
+  }
+  syncMedia(trigger){
+    // Mobile media elements can start directly inside the trusted click.
+    // Do not wait for Web Audio resumption or decoding before requesting play.
+    if(trigger){this.mediaUnlocked=true;this.failed=false;}
+    if(!this.mediaUnlocked||this.mediaPending||(!trigger&&(this.mediaAttempted||this.failed)))return;
+    try{
+      if(!this.media){
+        const audio=new globalThis.Audio();
+        audio.preload='auto';audio.loop=true;audio.playsInline=true;
+        audio.muted=false;
+        try{audio.volume=.65;}catch{}
+        this.media=audio;
+      }
+      const audio=this.media,url=new URL(tracks[this.owner],import.meta.url).href;
+      if(url!==this.mediaUrl){
+        this.mediaUrl=url;audio.src=url;
+      }else if(trigger&&audio.error){audio.load();}
+      if(!audio.paused&&!audio.ended)return;
+      this.mediaAttempted=true;
+      const token=++this.mediaSerial;
+      this.mediaPending=token;
+      const done=error=>{
+        if(this.mediaPending!==token)return;
+        this.mediaPending=0;
+        if(error)this.failed=true;
+      };
+      const result=audio.play();
+      if(result&&typeof result.then==='function')result.then(()=>done(false),()=>done(true));
+      else done(false);
+    }catch{this.mediaPending=0;this.mediaAttempted=true;this.failed=true;}
+  }
+  stopMedia(){
+    this.mediaPending=0;this.mediaSerial++;
+    this.mediaAttempted=false;
+    if(!this.media)return;
+    try{this.media.pause();}catch{}
+    try{this.media.currentTime=0;}catch{}
   }
   async load(owner,context,request){
     try{
@@ -61,10 +110,12 @@ export class DayDeskMusic {
     if(this.owner<0)return;
     this.owner=-1;
     this.pending?.abort();this.pending=null;
-    this.failed=false;this.stopVoice();
+    this.failed=false;this.stopVoice();this.stopMedia();
   }
   destroy(){
     this.stop();this.buffers.clear();
+    if(this.media){try{this.media.pause();this.media.removeAttribute('src');this.media.load();}catch{}}
+    this.media=null;this.mediaUrl='';this.mediaUnlocked=false;
     if(this.context&&this.context.state!=='closed')void this.context.close().catch(()=>{});
     this.context=null;
   }
