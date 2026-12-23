@@ -15,7 +15,7 @@
   if (!shell) return;
   const ko = {"title":"\uc120\ud0dd\uc801 \ubc29\ubb38 \ubd84\uc11d","notice":"Google Analytics\ub85c \ubc29\ubb38 \ubc0f \uacf5\uc5f0 \uc2dc\uc791 \ud1b5\uacc4\ub97c \uce21\uc815\ud569\ub2c8\ub2e4. \uac70\ubd80\ud574\ub3c4 \uac8c\uc784\uc740 \uadf8\ub300\ub85c \uc774\uc6a9\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4.","accept":"\ub3d9\uc758","reject":"\uac70\ubd80","prefs":"\ubd84\uc11d \uc124\uc815","privacy":"\uac1c\uc778\uc815\ubcf4 \uc548\ub0b4"};
   const disabled = "ga-disable-" + id;
-  let choice = null, started = false, viewed = false, g = null;
+  let choice = null, started = false, g = null;
   try { choice = localStorage.getItem(key); } catch (_) {}
   if (!["yes", "no"].includes(choice)) choice = null;
   const prefs = document.createElement("button");
@@ -96,7 +96,7 @@
       tag("consent", "update", {analytics_storage:"granted"});
       tag("js", new Date());
       tag("config", id, {
-        send_page_view:false, allow_google_signals:false, allow_ad_personalization_signals:false,
+        send_page_view:true, allow_google_signals:false, allow_ad_personalization_signals:false,
         cookie_prefix:"simbar", cookie_domain:"none", cookie_path:rootPath, cookie_expires:7776000,
         cookie_update:false, cookie_flags:"SameSite=Lax;Secure",
         page_location:safeLocation(), page_referrer:safeReferrer(), page_title:"SIMBAR"
@@ -107,7 +107,6 @@
     } else {
       tag("consent", "update", {analytics_storage:"granted"});
     }
-    if (!viewed) { viewed = true; send("page_view"); }
   }
   function disable() {
     window[disabled] = true;
