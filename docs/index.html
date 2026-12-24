@@ -115,11 +115,13 @@
     .loading-intro .loading-pulse:after{content:"";position:absolute;inset:0 45% 0 0;background-image:repeating-linear-gradient(90deg,#ffde9f 0,#ffde9f 72%,transparent 72%,transparent 100%);animation:simbar-loading-pulse 1.4s ease-in-out infinite alternate}
     @keyframes simbar-loading-pulse{from{transform:translateX(-62%);opacity:.65}to{transform:translateX(114%);opacity:1}}
     @media(prefers-reduced-motion:reduce){.loading-intro .loading-pulse:after{animation:none;transform:translateX(40%)}}
-  </style>
+  .loading-logo,.simbar-logo-image img{filter:url(#simbar-logo-cutout)}
+</style>
   <script>window.simbarPlayerReady=new Promise((resolve,reject)=>{window.__simbarResolve=resolve;window.__simbarReject=reject});window.simbarPlayerReady.catch(()=>{});</script>
   <script defer src="simbar-analytics.js?v=2"></script>
 </head>
 <body>
+<svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;overflow:hidden;pointer-events:none" xmlns="http://www.w3.org/2000/svg"><defs><filter id="simbar-logo-cutout" color-interpolation-filters="sRGB"><feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  .333333 .333333 .333333 0 0" result="shade"/><feComponentTransfer in="shade" result="key"><feFuncA type="linear" slope="7.7272727273" intercept="-0.6666666667"/></feComponentTransfer><feComposite in="SourceGraphic" in2="key" operator="in"/></filter></defs></svg>
   <main id="game-shell" data-player-state="loading">
     <header class="game-toolbar">
       <h1>SimBar</h1><p id="toolbar-status" role="status" aria-live="polite"></p>
