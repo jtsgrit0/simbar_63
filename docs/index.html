@@ -115,7 +115,8 @@
     .loading-intro .loading-pulse:after{content:"";position:absolute;inset:0 45% 0 0;background-image:repeating-linear-gradient(90deg,#ffde9f 0,#ffde9f 72%,transparent 72%,transparent 100%);animation:simbar-loading-pulse 1.4s ease-in-out infinite alternate}
     @keyframes simbar-loading-pulse{from{transform:translateX(-62%);opacity:.65}to{transform:translateX(114%);opacity:1}}
     @media(prefers-reduced-motion:reduce){.loading-intro .loading-pulse:after{animation:none;transform:translateX(40%)}}
-  .loading-logo,.simbar-logo-image img{filter:url(#simbar-logo-cutout)}
+  .loading-logo{filter:url(#simbar-logo-cutout)!important}
+  .fast-game .simbar-logo-image img{filter:url(#simbar-logo-cutout) drop-shadow(0 4px 8px #0008)!important}
 </style>
   <script>window.simbarPlayerReady=new Promise((resolve,reject)=>{window.__simbarResolve=resolve;window.__simbarReject=reject});window.simbarPlayerReady.catch(()=>{});</script>
   <script defer src="simbar-analytics.js?v=2"></script>
