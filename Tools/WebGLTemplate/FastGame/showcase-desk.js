@@ -1,4 +1,4 @@
-import {SHOWCASE_BANDS,SHOWCASE_LIMIT,showcaseBand,normalizeShowcaseSelection} from './showcase.js';
+import {SHOWCASE_BANDS,SHOWCASE_LIMIT,showcaseBand,normalizeShowcaseSelection,externalMediaHref} from './showcase.js';
 import {fetchLineupPage,fetchLineupResults} from './lineup-catalog.js';
 import {lineupGenres,genreArtists,genreEvidence,hasLineupGenres} from './lineup-genre-snapshot.js';
 import {lineupVideoLinks} from './lineup-video-snapshot.js';
@@ -123,7 +123,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     dialog.querySelector('[data-showcase-status]').textContent=status;
     const link=dialog.querySelector('[data-showcase-youtube]');
     link.hidden=!ready;
-    if(ready)link.href=url;else link.removeAttribute('href');
+    if(ready)link.href=externalMediaHref(url);else link.removeAttribute('href');
     link.textContent=playlist&&lineup.length>1?t('Open YouTube playlist','YouTube \uc7ac\uc0dd\ubaa9\ub85d \uc5f4\uae30'):t('Open YouTube link','YouTube \ub9c1\ud06c \uc5f4\uae30');
     const showcaseStart=dialog.querySelector('[data-showcase-launch]');
     showcaseStart.hidden=!lineup.length;showcaseStart.disabled=!start.allowed;
@@ -134,7 +134,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     else if(!showSearchLinks)individual.open=false;
     if(links.dataset.revision!==String(revision)){
       links.dataset.revision=String(revision);
-      links.innerHTML=ready?lineup.map(id=>'<a href="'+esc(linksByAct.individual[id])+'" data-showcase-youtube-act target="_blank" rel="noopener noreferrer">'+esc(label(id))+'</a>').join(''):'';
+      links.innerHTML=ready?lineup.map(id=>'<a href="'+esc(externalMediaHref(linksByAct.individual[id]))+'" data-showcase-youtube-act target="_blank" rel="noopener noreferrer">'+esc(label(id))+'</a>').join(''):'';
     }
   }
   function draw(){

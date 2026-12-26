@@ -20,7 +20,7 @@ import {createViewMode} from './view-mode.js';
 import {createBackgroundLoop} from './background-loop.js';
 import {patronPools} from './patron-models.js';
 import {createShowcaseDesk,isAppleMobile} from './showcase-desk.js';
-import {showcaseSet,showcaseBand,showcaseYoutubeUrl,youtubeVideoUrl,youtubeSearchUrl} from './showcase.js';
+import {showcaseSet,showcaseBand,showcaseYoutubeUrl,youtubeVideoUrl,youtubeSearchUrl,externalMediaHref} from './showcase.js';
 import {lineupVideoLinks} from './lineup-video-snapshot.js';
 import {SHOWCASE_MUSIC} from './showcase-music.js';
 
@@ -30,7 +30,7 @@ const clock=v=>{v=Math.max(0,Math.ceil(v||0));return Math.floor(v/60).toString()
 const percent=value=>Math.round(Math.max(0,Math.min(1,value||0))*1000)/10;
 const hour=v=>{const h=Math.floor(v||0),m=Math.floor(((v||0)-h)*60);return(h%24).toString().padStart(2,'0')+':'+m.toString().padStart(2,'0');};
 const button=(action,label,data={},attrs='')=>`<button type="button" data-action="${esc(action)}" data-payload="${esc(JSON.stringify(data))}" ${attrs}>${label}</button>`;
-const link=(url,label)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
+const link=(url,label)=>`<a href="${esc(externalMediaHref(url))}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
 const loadImage=async src=>{const image=new Image();image.src=src;await image.decode();return image;};
 const staffDescriptions=[['12초마다 가장 오래된 주문을 자동으로 서빙합니다.\n생맥주 설비를 업그레이드하면 더 빠르게 서빙합니다.','Automatically serves the oldest order every 12 seconds.\nDraught upgrades make service faster.'],['손님의 대기 시간이 18초 늘어납니다.\n여유 있는 대기 응대가 실제 서비스 평가에 반영됩니다.','Guests wait 18 seconds longer.\nExtra patience improves the actual waiting experience.'],['20초마다 팬이 1명 늘고 주문이 10% 더 자주 들어옵니다.','One fan every 20 seconds and 10% more frequent orders.']];
 const upgradeDescriptions=[['레벨마다 음료 매출 +8%, 바 보조의 서빙 속도 +12%.','Each level: +8% drink revenue and 12% faster barback service.'],['레벨마다 팁 +10%, 실제 공연 참여 시 음향 품질 반영.','Each level: +10% tips and better sound during actual crowd participation.'],['레벨마다 손님 대기 +6초, 대기 주문 +1칸.','Each level: +6 seconds patience and one additional open tab.']];
@@ -392,7 +392,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     const tracks=showcase.map(id=>{
       const band=showArtist(id),label=t(band?.en||id,band?.ko||id);
       const url=youtubeVideoUrl(videos.videos?.[id])||(videos.manual&&(youtubeVideoUrl(SHOWCASE_MUSIC.videos[id])||fallback.individual[id]))||youtubeSearchUrl(label);
-      return `<a class="showcase-track${id===nowId?' current':''}" data-playlist="showcase-${esc(id)}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(label)}"><span class="track-title"><span class="track-title-runner"><span class="track-title-text">${esc(label)}</span></span></span></a>`;
+      return `<a class="showcase-track${id===nowId?' current':''}" data-playlist="showcase-${esc(id)}" href="${esc(externalMediaHref(url))}" target="_blank" rel="noopener noreferrer" title="${esc(label)}"><span class="track-title"><span class="track-title-runner"><span class="track-title-text">${esc(label)}</span></span></span></a>`;
     }).join('');
     const youtubeNote=t('Select a band to watch its video on YouTube.','\ud300 \uc774\ub984\uc744 \ub204\ub974\uba74 YouTube\uc5d0\uc11c \uc601\uc0c1\uc744 \ubcfc \uc218 \uc788\uc2b5\ub2c8\ub2e4.');
     const playlistLink=playlist?'<br>'+link(playlist,t('Open playlist on YouTube','YouTube \uc7ac\uc0dd\ubaa9\ub85d \uc5f4\uae30')):'';

@@ -55,3 +55,18 @@ export function normalizeShowcaseSelection(lineup, source) {
   }
   return manual?{manual:true,names,models}:showcaseYoutubeUrl(ids,{videos})?{videos,names,models}:null;
 }
+
+export function nativeMediaHref(value,platform,help){
+  if(!/Android/i.test(platform||''))return value;
+  let url,fallback;
+  try{url=new URL(value);fallback=new URL(help);}catch{return value;}
+  if(url.protocol!=='https:'||url.username||url.password||url.port||!['https:','http:'].includes(fallback.protocol))return value;
+  const youtube=['youtube.com','www.youtube.com','m.youtube.com','youtu.be'].includes(url.hostname);
+  const spotify=url.hostname==='open.spotify.com';
+  if(!youtube&&!spotify)return value;
+  if(youtube&&url.hostname!=='youtu.be')url.hostname='www.youtube.com';
+  fallback.searchParams.set('app',youtube?'youtube':'spotify');
+  const app=youtube?'com.google.android.youtube':'com.spotify.music';
+  return 'intent://'+url.host+url.pathname+url.search+'#Intent;scheme=https;action=android.intent.action.VIEW;package='+app+';S.browser_fallback_url='+encodeURIComponent(fallback.href)+';end';
+}
+export const externalMediaHref=value=>nativeMediaHref(value,globalThis.navigator?.userAgentData?.platform==='Android'?'Android':globalThis.navigator?.userAgent||'',new URL('./media-app-help.html',import.meta.url).href);
