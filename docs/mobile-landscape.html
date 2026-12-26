@@ -20,7 +20,7 @@
       const frame=document.createElement('iframe');
       frame.id='simbar-landscape-frame';
       frame.title='SIMBAR';
-      let previous='';
+      let previous='',fitFrame=0;
       function fit(){
         const w=viewport.clientWidth,h=viewport.clientHeight;
         if(w<1||h<1||previous===w+'x'+h)return;
@@ -49,9 +49,18 @@
       game.hash=location.hash;
       frame.src=game.href;
       viewport.append(frame);
-      new ResizeObserver(fit).observe(viewport);
-      window.addEventListener('resize',fit);
-      window.addEventListener('pageshow',fit);
+      function refit(){
+        fit();
+        if(fitFrame)cancelAnimationFrame(fitFrame);
+        fitFrame=requestAnimationFrame(()=>{fitFrame=0;fit();});
+      }
+      new ResizeObserver(refit).observe(viewport);
+      window.addEventListener('resize',refit,{passive:true});
+      window.visualViewport?.addEventListener('resize',refit,{passive:true});
+      window.addEventListener('orientationchange',refit,{passive:true});
+      window.addEventListener('pageshow',refit);
+      window.addEventListener('focus',refit);
+      document.addEventListener('visibilitychange',()=>{if(!document.hidden)refit();});
       try{history.replaceState(history.state,'',game.href);}catch{}
     })();
   </script>
