@@ -14,7 +14,10 @@
   background:rgba(11,15,25,.76);
   padding:clamp(4px,2.2vmin,22px);
   isolation:isolate;
-  overscroll-behavior:contain;
+  overscroll-behavior:none;
+  -webkit-touch-callout:none;
+  user-select:none;
+  -webkit-user-select:none;
 }
 .sb501 *, .sb501 *::before, .sb501 *::after { box-sizing:border-box; }
 .sb501 .sb501-dialog {
@@ -181,6 +184,8 @@
 .sb501 .sb501-aim, .sb501 .sb501-throw {
   background:#141e29;
   touch-action:none;
+  -webkit-touch-callout:none;
+  -webkit-tap-highlight-color:transparent;
   user-select:none;
   -webkit-user-select:none;
   align-self:center;

@@ -166,6 +166,14 @@ export function createDarts({host,onClose,language,handSrc,releaseHandSrc}={}) {
   host.appendChild(layer);
   const q=s=>layer.querySelector(s);
   const aimPad=q('.sb501-aim'),throwPad=q('.sb501-throw'),closeBtn=q('.sb501-close'),again=q('.sb501-again');
+  // Long press belongs to the dart controls, not the browser menu.
+  const preventNativeGesture=event=>{if(event.cancelable)event.preventDefault();};
+  for(const type of ['contextmenu','selectstart','dragstart'])
+    layer.addEventListener(type,preventNativeGesture,{capture:true});
+  for(const pad of [aimPad,throwPad]){
+    pad.addEventListener('touchstart',preventNativeGesture,{passive:false});
+    pad.addEventListener('touchmove',preventNativeGesture,{passive:false});
+  }
   const cross=q('.sb501-cross'),flier=q('.sb501-flight'),hits=q('.sb501-hits'),img=q('.sb501-hand');
   const point=q('.sb501-release-point'),impact=q('.sb501-impact');
   const playerFlight=q('.sb501-dart-player'),opponentFlight=q('.sb501-dart-opponent');
