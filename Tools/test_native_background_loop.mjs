@@ -28,7 +28,7 @@ const evidence={};
 // The foreground keeps its previous 100 ms cap and one continuous clock.
 {
   const h=fixture();assert.equal(h.loop.running,false);assert(h.loop.start());assert(h.loop.start());
-  assert.equal(h.rafs.size,1);assert.equal(h.timers.size,0);assert.equal(h.doc.count(),1);assert.equal(h.view.count(),2);
+  assert.equal(h.rafs.size,1);assert.equal(h.timers.size,0);assert.equal(h.doc.count(),4);assert.equal(h.view.count(),4);
   h.raf(16);h.raf(16);h.raf(1016);assert.deepEqual(h.frames,[{now:16,dt:.016,background:false,hidden:false},{now:1016,dt:.1,background:false,hidden:false}]);
   h.loop.destroy();evidence.foregroundCapAndIdempotentStart=true;
 }
@@ -75,4 +75,26 @@ const evidence={};
   h.clock(300);raf(300);timer();h.doc.dispatch('visibilitychange');h.view.dispatch('blur');h.view.dispatch('focus');assert.equal(h.frames.length,0);assert.equal(h.rafs.size+h.timers.size,0);
   const unused=fixture();unused.loop.destroy();assert.equal(unused.loop.start(),false);evidence.fullTeardownAndStaleNoOp=true;
 }
-console.log(JSON.stringify({passed:true,checks:['foreground clock and clamp','visible unfocused keeps RAF','watchdog skips active RAF and shares clock','hidden timer elapsed time and five-second cap','immediate visible/focus return','stale callback and resource cleanup'],evidence},null,2));
+// Simulate a page frozen while switching to a native media app.
+{
+  const h=fixture();h.loop.start();h.raf(16);const old=h.rafs.values().next().value;
+  h.visibility(true,20);const oldTimer=h.timers.values().next().value.callback;
+  h.clock(25);h.doc.dispatch('freeze');assert.equal(h.rafs.size+h.timers.size,0);
+  h.clock(120000);old(120000);oldTimer();assert.equal(h.frames.at(-1).now,20);
+  h.doc.dispatch('resume');assert.equal(h.timers.size,1);h.visibility(false,120010);
+  const count=h.frames.length;h.view.dispatch('pageshow');assert.equal(h.rafs.size,1);assert.equal(h.timers.size,0);
+  h.raf(120026);assert.equal(h.frames.length,count+1);assert.equal(h.frames.at(-1).dt,.016);
+  h.loop.destroy();evidence.frozenAppReturn=true;
+}
+// A resume/focus with unchanged visibility must replace a stale RAF.
+{
+  const h=fixture();h.loop.start();h.raf(16);const old=h.rafs.values().next().value;
+  h.clock(5000);h.view.dispatch('pageshow');assert.equal(h.rafs.size,1);
+  const fresh=h.rafs.values().next().value;assert.notEqual(fresh,old);
+  old(5000);assert.equal(h.frames.length,1);h.raf(5016);assert.equal(h.frames.at(-1).dt,.1);
+  h.clock(6000);h.doc.dispatch('pointerdown');assert.equal(h.rafs.size,1);h.raf(6016);
+  h.clock(6020);h.view.dispatch('pagehide');assert.equal(h.rafs.size+h.timers.size,0);
+  h.clock(12000);h.view.dispatch('pageshow');h.raf(12016);assert.equal(h.frames.at(-1).dt,.016);
+  h.loop.destroy();evidence.sameModeAndPageCacheReturn=true;
+}
+console.log(JSON.stringify({passed:true,checks:['foreground clock and clamp','visible unfocused keeps RAF','watchdog skips active RAF and shares clock','hidden timer elapsed time and five-second cap','immediate visible/focus return','stale callback and resource cleanup','Android freeze/resume and bfcache return','same-mode focus and touch recovery'],evidence},null,2));

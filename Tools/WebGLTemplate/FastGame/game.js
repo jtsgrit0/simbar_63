@@ -991,7 +991,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   const observation=createFFObservation({host,canvas,g,project:a=>world.worldToScreen(a.x,a.z,(a.y||0)+.7),
     onOpen:()=>{if(ui.menu==='service')closeMenu();ui.floorOpen=false;dirty=true;},
     dispatch:()=>run('ffDispatch').success});
-  const gameLoop=createBackgroundLoop({onframe:frame});
+  const gameLoop=createBackgroundLoop({onframe:frame,onresume:()=>{const box=host.getBoundingClientRect();if(box.width>0&&box.height>0)resize();dirty=true;nextHud=0;}});
   host.addEventListener('click',clickHandler);host.addEventListener('change',changeHandler);document.addEventListener('keydown',keyHandler);const observer=new ResizeObserver(resize);observer.observe(host);g.onchange=renderSaveStatus;renderSaveStatus();
   const statsResume=()=>playStats.resume(),statsVisibility=()=>{syncDayDeskMusic();if(!document.hidden)statsResume();};
   window.addEventListener('online',statsResume);document.addEventListener('visibilitychange',statsVisibility);
