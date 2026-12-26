@@ -13,16 +13,11 @@
         return;
       }
       if(!/^https?:$/.test(location.protocol))return;
-      const reportedMobile=navigator.userAgentData?.mobile||navigator.userAgentData?.platform==='Android'
-        ||/Android|iPhone|iPod|iPad/i.test(navigator.userAgent)
-        ||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-      const compactTouch=Math.min(window.innerWidth,window.innerHeight)<=760
-        &&(matchMedia('(pointer: coarse)').matches
-          ||(navigator.maxTouchPoints>1&&matchMedia('(hover: none)').matches));
-      if(!reportedMobile&&!compactTouch)return;
       const display=new URL('mobile-landscape.html',location.href);
       display.search=location.search;
+      display.searchParams.set('_sb_display','3');
       display.hash=location.hash;
+      window.simbarAnalyticsRedirecting=true;
       location.replace(display);
     })();
   </script>

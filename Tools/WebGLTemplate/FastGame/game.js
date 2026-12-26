@@ -291,7 +291,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   }
   const albumArt=new AlbumArtLoader({baseURL:base,covers:assets.albumCovers});let requestedAlbumIndex=-1;
   const requestAlbum=(force=false)=>{const index=g.state.playlist;if(!music.awake||(!force&&index===requestedAlbumIndex))return;requestedAlbumIndex=index;albumArt.ensure(index);};
-  const syncOrientation=(box=host.getBoundingClientRect())=>{orientationBlocked=box.height>box.width;host.dataset.orientation=orientationBlocked?'portrait':'landscape';orientationGate.hidden=!orientationBlocked;if(orientationBlocked)dartsController?.cancelGesture?.();applyDartsInert();showcaseDesk.setInert(orientationBlocked);if(orientationBlocked)music.suspend();return box;};
+  const syncOrientation=(box=host.getBoundingClientRect())=>{orientationBlocked=box.height>box.width;host.dataset.orientation=orientationBlocked?'portrait':'landscape';orientationGate.hidden=true;if(orientationBlocked){try{window.parent.simbarLandscapeDisplay?.refit();}catch{}}if(orientationBlocked)dartsController?.cancelGesture?.();applyDartsInert();showcaseDesk.setInert(orientationBlocked);if(orientationBlocked)music.suspend();return box;};
   const resize=()=>{const box=syncOrientation(),s=Math.sqrt(box.width/1920*box.height/1080);ref.style.width=box.width/s+'px';ref.style.height=box.height/s+'px';ref.style.transform=`scale(${s})`;ref.style.setProperty('--guide-unit',1/Math.max(.01,s)+'px');const title=ref.querySelector('.owner-title');if(title){const fit=Math.min(1,(box.width/s-48)/1480,(box.height/s-48)/900);title.style.transform=`translate(-50%,-50%) scale(${Math.max(.1,fit)})`;}const results=ref.querySelector(".results-ref");if(results){const fit=Math.min(1,(box.width/s-24)/1080,(box.height/s-24)/900);results.style.transform=`translate(-50%,-50%) scale(${Math.max(.1,fit)})`;}viewMode.resize();world.resize?.();layoutBottomDock();layoutTrackTitles();};
   const closeMenu=(resume=true)=>{const was=ui.menu;ui.menu=null;ui.pendingService=false;ui.petMenuOpen=false;if(resume&&was&&was!=='service'&&!ui.wasPaused)g.act('resume');dirty=true;};
   // Guest orders stay live; management menus retain their pause behavior.
@@ -728,7 +728,6 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     for(const [tab,selector] of [['festival','.festival-actions'],['music','.track-list']]){const list=hudRoot.querySelector(selector);if(list)list.scrollTop=consoleScroll[tab];}
     ref.innerHTML=(g.phase==='lobby'?lobby():g.phase==='guide'?guide():g.phase==='results'?(mobileSettlement.matches?mobileResults():results()):'');
     css.innerHTML=(g.phase!=='planning'&&ui.menu==='service'?service():'')+floorMarkup()+(g.phase!=='planning'&&ui.menu==='operations'?operations():'')+(ui.menu==='settings'?settings():'')+(g.paused&&(g.playing||g.closing)&&!ui.menu&&!dartsActive?pause():'')+pourMarkup();
-    orientationGate.innerHTML=orientationMarkup();
     if(g.phase==='planning')showcaseDesk.open();else showcaseDesk.close();
     if(css.querySelector('.pet-catalog-scroll'))css.querySelector('.pet-catalog-scroll').scrollTop=petScroll;
     resize();
@@ -970,7 +969,6 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   function toggleMusic(){run('musicState',{paused:music.awake&&!music.blocked&&!music.failed?!g.journey.musicPaused:false});music.wake();music.sync();music.resumeContext();requestAlbum(true);}
   function stepMusic(direction){const tracks=allowedTracks(),at=tracks.indexOf(g.state.playlist);selectMusic(tracks[(Math.max(0,at)+direction+tracks.length)%tracks.length]);}
   function selectMusic(index){if(!allowedTracks().includes(index))return;run('musicState',{paused:false});run('playlist',{index});music.select();requestAlbum(true);}
-  function orientationMarkup(){return `<div class="rotate-device" aria-hidden="true">↻</div><h1 id="orientation-title">${t('Rotate to landscape','화면을 가로로 돌려 주세요')}</h1><p>${t('SimBar can only be played in landscape.<br>Your game is waiting right here.','SimBar는 가로 화면에서만 플레이할 수 있어요.<br>화면을 돌리는 동안 게임은 진행되지 않습니다.')}</p>${button('ui:fullscreen',t('FULL SCREEN','전체 화면으로 전환'))}`;}
   function maybeOrderPopup(){
     if(directVenue())return;
     if(orientationBlocked||viewMode.viewing||viewMode.transitioning||!g.playing||g.paused||g.pour||ui.menu||g.inspection.active||g._inputGuard>0)return;

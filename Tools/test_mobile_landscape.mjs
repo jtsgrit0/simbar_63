@@ -22,3 +22,23 @@ assert(index.includes('dataset.simbarMobileFrame'));
 assert(index.includes('width:100%;height:100%;padding:0;'));
 assert(/FastGame\/[0-9a-f]{16}\/boot\.js/.test(index));
 console.log('PASS: portrait/landscape logical viewport, rotation, focus and visibility refit, one iframe with no reload, safe area owned only by outer shell, previous link runtime retained');
+const entry=index.match(/<script>([\s\S]*?)<\/script>/)[1];
+for(const frameEntry of [false,true]){
+  const marker={};const page={};page.self=page;page.top=frameEntry?{}:page;
+  if(frameEntry)page.frameElement={id:'simbar-landscape-frame'};
+  let redirect=null;
+  vm.runInNewContext(entry,{
+    window:page,document:{documentElement:{dataset:marker}},URL,
+    location:{protocol:'https:',href:'https://example.test/simbar/?v=old#save',search:'?v=old',hash:'#save',replace:u=>{redirect=u}}
+  });
+  if(frameEntry){assert.equal(marker.simbarMobileFrame,'true');assert.equal(redirect,null);}
+  else {assert.equal(redirect.pathname,'/simbar/mobile-landscape.html');assert.equal(redirect.searchParams.get('_sb_display'),'3');assert.equal(redirect.searchParams.get('v'),'old');assert.equal(redirect.hash,'#save');assert.equal(page.simbarAnalyticsRedirecting,true);}
+}
+assert(shell.includes("game.searchParams.delete('_sb_display')"));
+assert(shell.includes('@container (orientation:portrait)'));
+assert(shell.includes('width:max(100cqw,100cqh)'));
+assert(shell.includes('height:min(100cqw,100cqh)'));
+const gameSource=fs.readFileSync(new URL('../Tools/WebGLTemplate/FastGame/game.js',import.meta.url),'utf8');
+assert(!gameSource.includes('orientationMarkup'));
+assert(gameSource.includes('orientationGate.hidden=true'));
+console.log('PASS: every standalone hosted entry uses the landscape wrapper without UA checks; inner entry does not redirect, original query/hash are preserved, and the rotate prompt is removed.');
