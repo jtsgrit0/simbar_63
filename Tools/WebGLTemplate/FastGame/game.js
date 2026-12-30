@@ -294,7 +294,15 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   const albumArt=new AlbumArtLoader({baseURL:base,covers:assets.albumCovers});let requestedAlbumIndex=-1;
   const requestAlbum=(force=false)=>{const index=g.state.playlist;if(!music.awake||(!force&&index===requestedAlbumIndex))return;requestedAlbumIndex=index;albumArt.ensure(index);};
   const syncOrientation=(box=host.getBoundingClientRect())=>{orientationBlocked=box.height>box.width;host.dataset.orientation=orientationBlocked?'portrait':'landscape';orientationGate.hidden=true;if(orientationBlocked){try{window.parent.simbarLandscapeDisplay?.refit();}catch{}}if(orientationBlocked)dartsController?.cancelGesture?.();applyDartsInert();showcaseDesk.setInert(orientationBlocked);if(orientationBlocked)music.suspend();return box;};
-  const resize=()=>{const box=syncOrientation(),s=Math.sqrt(box.width/1920*box.height/1080);ref.style.width=box.width/s+'px';ref.style.height=box.height/s+'px';ref.style.transform=`scale(${s})`;ref.style.setProperty('--guide-unit',1/Math.max(.01,s)+'px');const title=ref.querySelector('.owner-title');if(title){const fit=Math.min(1,(box.width/s-48)/1480,(box.height/s-48)/900);title.style.transform=`translate(-50%,-50%) scale(${Math.max(.1,fit)})`;}const results=ref.querySelector(".results-ref");if(results){const fit=Math.min(1,(box.width/s-24)/1080,(box.height/s-24)/900);results.style.transform=`translate(-50%,-50%) scale(${Math.max(.1,fit)})`;}inlineVideo.resize();viewMode.resize();world.resize?.();layoutBottomDock();layoutTrackTitles();};
+  const resize=()=>{const box=syncOrientation(),s=Math.sqrt(box.width/1920*box.height/1080);
+    const compactHUD=box.width<=1100||box.height<=500;
+    if(compactHUD){
+      hudRoot.style.setProperty('--score-width',Math.round(Math.max(134,Math.min(148,box.width*.17)))+'px');
+      hudRoot.style.setProperty('--quest-width',Math.round(Math.max(132,Math.min(156,box.width*.18)))+'px');
+    }else{
+      hudRoot.style.removeProperty('--score-width');hudRoot.style.removeProperty('--quest-width');
+    }
+    ref.style.width=box.width/s+'px';ref.style.height=box.height/s+'px';ref.style.transform=`scale(${s})`;ref.style.setProperty('--guide-unit',1/Math.max(.01,s)+'px');const title=ref.querySelector('.owner-title');if(title){const fit=Math.min(1,(box.width/s-48)/1480,(box.height/s-48)/900);title.style.transform=`translate(-50%,-50%) scale(${Math.max(.1,fit)})`;}const results=ref.querySelector(".results-ref");if(results){const fit=Math.min(1,(box.width/s-24)/1080,(box.height/s-24)/900);results.style.transform=`translate(-50%,-50%) scale(${Math.max(.1,fit)})`;}inlineVideo.resize();viewMode.resize();world.resize?.();layoutBottomDock();layoutTrackTitles();};
   const closeMenu=(resume=true)=>{const was=ui.menu;ui.menu=null;ui.pendingService=false;ui.petMenuOpen=false;if(resume&&was&&was!=='service'&&!ui.wasPaused)g.act('resume');dirty=true;};
   // Guest orders stay live; management menus retain their pause behavior.
   const openMenu=menu=>{if(viewMode.transitioning||viewMode.viewing&&menu!=='settings')return;if(ui.menu===menu){closeMenu();return;}if(ui.menu)closeMenu();ui.wasPaused=g.paused;ui.menu=menu;ui.floorOpen=false;if(menu==='service'&&g.orders[0])announcedOrders.add(g.orders[0]);if(menu!=='service'&&(g.playing||g.closing)&&!g.paused)g.act('pause',{reason:'menu'});dirty=true;};
@@ -408,7 +416,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
       const trackContent=`<span class="track-title"><span class="track-title-runner"><span class="track-title-text">${reference?esc(role==='thematic-simbar-curation'?t('Theme pick: ','\ud14c\ub9c8 \uc120\uace1: '):t('Reference: ','\ucc38\uace0 \uc601\uc0c1: ')):''}${esc(label)}</span></span></span>`;
       const key='showcase-'+esc(id);
       if(url&&inlineVideo.visible){
-        return `<button type="button" class="showcase-track${current?' current':''}" data-inline-video="${esc(videoId)}" data-playlist="${key}" title="${esc(label)}">${trackContent}</button>`;
+        return `<div class="showcase-track-row"><button type="button" class="showcase-track${current?' current':''}" data-inline-video="${esc(videoId)}" data-playlist="${key}" title="${esc(label)}">${trackContent}</button><a class="showcase-external-icon" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(t('Open on YouTube','YouTube\uc5d0\uc11c \uc5f4\uae30'))}" aria-label="${esc(t('Open on YouTube','YouTube\uc5d0\uc11c \uc5f4\uae30'))}: ${esc(label)}">&#8599;</a></div>`;
       }
       if(url)return `<a class="showcase-track${current?' current':''}" data-playlist="${key}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(label)}">${trackContent}</a>`;
       const search=youtubeSearchUrl(label);

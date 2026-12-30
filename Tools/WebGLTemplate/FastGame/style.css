@@ -1187,21 +1187,18 @@
 @media(max-width:660px){.showcase-room .monitor-scheduled:not([hidden]){grid-template-columns:1fr 1fr}.showcase-room .schedule-dates{grid-column:1 / -1;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))}.showcase-room .schedule-dates h2{grid-column:1 / -1}}
 
 /* The iframe is a persistent sibling of the rebuildable game HUD. */
-.fast-game .inline-video-dock {position:absolute;z-index:81;right:var(--video-inset,8px);top:var(--video-top,58px);width:var(--video-width,356px);color:#f7ebd0;background:#0c111d;border:0;box-shadow:0 2px 12px #0009;pointer-events:auto}
+.fast-game .inline-video-dock {position:absolute;z-index:81;right:var(--video-inset,8px);top:var(--video-top,8px);width:var(--video-width,200px);color:#f7ebd0;background:#0c111d;border:0;box-shadow:0 2px 12px #0009;pointer-events:auto}
 .fast-game .inline-video-viewport {width:100%;height:var(--video-height,200px);min-width:200px;min-height:200px;background:#09090e;position:relative}
 .fast-game .inline-video-frame {width:100%;height:100%;display:block;border:0;background:#000;min-width:200px;min-height:200px}
 .fast-game .inline-video-open {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;width:100%;height:100%;min-width:200px;min-height:200px;background:#192639;text-align:center;font-size:16px}
 .fast-game .inline-video-open small {color:#b8c4d2;font-size:12px}
-.fast-game .inline-video-footer {height:var(--video-footer-height,22px);display:flex;justify-content:space-between;align-items:center;gap:4px;padding:0 4px;background:#0c111d}
-.fast-game .inline-video-footer span {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
-.fast-game .inline-video-footer a {flex:none;font-size:11px;line-height:20px;color:#ffd894}
 .fast-game .venue-ui .track-list .showcase-track-unavailable {display:flex;align-items:center;gap:4px;min-height:30px;padding:4px 6px;border:1px solid #425164;border-radius:6px;color:#c5d0dc;font-size:12px;flex-shrink:0}
 .fast-game .venue-ui .track-list .showcase-track-unavailable small {white-space:nowrap;color:#c8a76d}
 .fast-game.has-inline-video .venue-ui {--tile-height:var(--video-tile-height);--tile-width:clamp(65px,7vw,114px);--console-width:var(--video-width);--hud-gap:6px}
 .fast-game.has-inline-video .venue-ui .quest-panel {left:0;right:auto;top:calc(var(--gear-size) + 5px)}
 .fast-game.has-inline-video .venue-show-badge {left:0;top:calc(var(--gear-size) + 48px)}
 .fast-game.has-inline-video .venue-ui .quest-panel.is-open~.venue-show-badge {visibility:hidden}
-.fast-game.has-inline-video .venue-ui .quest-panel~.live-console,.fast-game.has-inline-video .venue-ui .quest-panel.is-open~.live-console {top:calc(var(--video-top) - var(--video-inset) + var(--video-height) + var(--video-footer-height) + 4px);height:auto;bottom:calc(var(--tile-height) + 4px);width:var(--video-width);padding:4px;gap:3px}
+.fast-game.has-inline-video .venue-ui .quest-panel~.live-console,.fast-game.has-inline-video .venue-ui .quest-panel.is-open~.live-console {top:calc(var(--video-top) - var(--video-inset) + var(--video-height) + 4px);height:auto;bottom:calc(var(--tile-height) + 4px);width:var(--video-width);padding:4px;gap:3px}
 .fast-game.has-inline-video .venue-ui .live-console .festival-body {overflow:auto}
 .fast-game.has-inline-video .venue-ui .live-console .festival-actions {min-height:66px}
 .fast-game.has-inline-video .venue-ui .live-console .festival-summary {flex:none}
@@ -1226,7 +1223,6 @@
 .fast-game.micro-inline-video .venue-ui .hud-session .hud-day,.fast-game.micro-inline-video .venue-ui .hud-session .hud-wallet {font-size:10px;padding:0 3px;gap:4px}
 .fast-game.micro-inline-video .venue-ui .quest-panel {top:calc(var(--gear-size) + 31px);max-width:calc(100% - var(--video-width) - 8px)}
 .fast-game.micro-inline-video .venue-ui .venue-show-badge {top:calc(var(--gear-size) + 66px)}
-.fast-game.micro-inline-video .inline-video-footer a {line-height:18px}
 .fast-game.micro-inline-video .venue-ui .quest-panel~.live-console,.fast-game.micro-inline-video .venue-ui .quest-panel.is-open~.live-console {flex-direction:row;padding:2px;gap:3px}
 .fast-game.micro-inline-video .venue-ui .live-console .live-console-tabs {display:flex;flex-direction:column;width:76px;flex:none;min-height:0;height:100%;gap:1px}
 .fast-game.micro-inline-video .venue-ui .live-console .live-console-tabs button {min-height:17px;height:auto;font-size:11px;flex:1}
@@ -1239,3 +1235,31 @@
 .fast-game.micro-inline-video .venue-ui .live-console .live-console-tabs button {min-height:32px;height:100%;min-width:44px;font-size:10px;line-height:12px;white-space:normal}
 .fast-game.micro-inline-video .venue-ui .live-console .live-tab-label {white-space:normal;gap:2px;flex-direction:column}
 .fast-game.micro-inline-video .venue-ui .live-console .track-list :is(button,a.showcase-track),.fast-game.micro-inline-video .venue-ui .track-list .showcase-track-unavailable {min-height:32px;height:32px}
+
+/* Keep the native player at its minimum legal viewport and compact the HUD. */
+.fast-game.has-inline-video .venue-ui .live-console .showcase-track-row{display:flex;gap:3px;align-items:stretch;flex:none;min-width:0}
+.fast-game.has-inline-video .venue-ui .live-console .showcase-track-row>button{flex:1;min-width:0;width:0}
+.fast-game.has-inline-video .venue-ui .live-console .showcase-external-icon{display:flex;align-items:center;justify-content:center;flex:0 0 27px;min-height:27px;color:#ffd894;border:1px solid #485f7a;border-radius:5px;text-decoration:none;background:#23364e;font-size:16px;line-height:1}
+.fast-game.has-inline-video .venue-ui .live-console .showcase-external-icon:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.fast-game.has-inline-video .hud-session {left:calc(max(var(--gear-size),49px) + var(--score-width) + 2 * var(--hud-gap));right:auto;transform:none;width:max-content;max-width:calc(100% - max(var(--gear-size),49px) - var(--score-width) - var(--video-width) - 3 * var(--hud-gap));}
+.fast-game.has-inline-video .hud-session .hud-day,.fast-game.has-inline-video .hud-session .hud-wallet{min-width:0;flex-wrap:wrap;gap:6px 10px}
+.fast-game.has-inline-video .hud-session .hud-day>span,.fast-game.has-inline-video .hud-session .hud-wallet>span{white-space:nowrap}
+.fast-game.has-inline-video .venue-ui .live-console .live-console-tabs button{min-width:0;padding-inline:2px}
+.fast-game.has-inline-video .venue-ui .live-console .live-tab-label{gap:3px}
+@media(max-width:1100px),(max-height:500px){
+ .fast-game .venue-ui{--score-width:clamp(134px,17vw,148px);--quest-width:clamp(128px,20vw,160px)}
+ .fast-game .hud-score{font-size:11px;padding:4px;gap:4px}
+ .fast-game .hud-score span{min-width:0;white-space:normal;overflow-wrap:anywhere}
+ .fast-game .hud-session{left:calc(max(var(--gear-size),49px) + var(--score-width) + 2 * var(--hud-gap));right:auto;transform:none;width:max-content;max-width:calc(100% - max(var(--gear-size),49px) - var(--score-width) - var(--quest-width) - 3 * var(--hud-gap));height:36px;padding-inline:3px}
+ .fast-game .hud-session .hud-day,.fast-game .hud-session .hud-wallet{min-width:0;flex-wrap:wrap;gap:2px 5px;padding-inline:3px;font-size:11px}
+ .fast-game .hud-session .hud-day>span,.fast-game .hud-session .hud-wallet>span{white-space:nowrap}
+ .fast-game .quest-toggle{font-size:12px;padding-inline:6px!important;gap:5px;height:32px;min-height:32px}
+ .fast-game.has-inline-video:not(.micro-inline-video) .hud-session{right:auto;max-width:calc(100% - max(var(--gear-size),49px) - var(--score-width) - var(--video-width) - 3 * var(--hud-gap))}
+ .fast-game.micro-inline-video .venue-ui .hud-session{left:0;right:auto;top:calc(max(var(--gear-size),49px) + 3px);width:max-content;max-width:calc(100% - var(--video-width) - 6px);height:26px;padding-inline:3px}
+ .fast-game.has-inline-video:not(.micro-inline-video) .venue-ui .quest-panel{top:calc(max(var(--gear-size),45px) + 5px)}
+ .fast-game.micro-inline-video .venue-ui .quest-panel{top:calc(max(var(--gear-size),49px) + 31px)}
+ .fast-game.micro-inline-video .venue-ui .venue-show-badge{top:calc(max(var(--gear-size),49px) + 66px)}
+ .fast-game.micro-inline-video .venue-ui .live-console .live-console-tabs{flex-direction:column;width:48px}
+ .fast-game.micro-inline-video .venue-ui .live-console .live-console-tabs button{min-height:24px;min-width:0}
+ .fast-game.micro-inline-video .venue-ui .live-console .live-tab-label{flex-direction:row}
+}
