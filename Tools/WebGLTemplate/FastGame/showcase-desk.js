@@ -1,7 +1,9 @@
-import {SHOWCASE_BANDS,SHOWCASE_LIMIT,showcaseBand,normalizeShowcaseSelection} from './showcase.js';
+import {SHOWCASE_BANDS,SHOWCASE_LIMIT,showcaseBand,normalizeShowcaseSelection,scheduledSelection} from './showcase.js';
 import {fetchLineupPage,fetchLineupResults} from './lineup-catalog.js';
 import {lineupGenres,genreArtists,genreEvidence,hasLineupGenres} from './lineup-genre-snapshot.js';
 import {lineupVideoLinks} from './lineup-video-snapshot.js';
+
+import {scheduledEvents} from './scheduled-events.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initial='\u3131\u3132\u3134\u3137\u3138\u3139\u3141\u3142\u3143\u3145\u3146\u3147\u3148\u3149\u314a\u314b\u314c\u314d\u314e';
@@ -24,7 +26,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
   dialog.className='showcase-dialog showcase-monitor showcase-room';
   host.append(dialog);
   const apple=isAppleMobile(),mobile=apple||navigator.userAgentData?.platform==='Android'||/\bAndroid\b/i.test(navigator.userAgent);
-  let tab='lineup',locale='',ownerAt=-1,bookingSignature='',operationSignature='';
+  let tab='lineup',scheduleId='',importedSchedule=null,locale='',ownerAt=-1,bookingSignature='',operationSignature='';
   let selected=[],genre='all',query='',prepared=null,externalAudio=false,revision=0,showSearchLinks=false;
   let lastReady=null,lastPanel=null;
   const picked=new Map();
@@ -137,23 +139,45 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
       links.innerHTML=ready?lineup.map(id=>'<a href="'+esc(linksByAct.individual[id])+'" data-showcase-youtube-act target="_blank" rel="noopener noreferrer">'+esc(label(id))+'</a>').join(''):'';
     }
   }
+  const todayKST=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const venueEvents=()=>scheduledEvents.filter(row=>row.venue===['freebird','ff','petsounds'][owner()]&&row.date>=todayKST()).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.title.localeCompare(b.title));
+  const currentEvent=()=>venueEvents().find(row=>row.id===scheduleId)||venueEvents()[0];
+  const safeURL=value=>typeof value==='string'&&/^https:\/\//.test(value)?value:'';
+  function renderSchedule(){
+    const panel=dialog.querySelector('.monitor-scheduled');
+    const list=venueEvents(),item=currentEvent();
+    if(!item){panel.innerHTML='<p>'+t('No confirmed events are listed.','\uc608\uc815 \uacf5\uc5f0 \uc815\ubcf4\uac00 \uc5c6\uc2b5\ub2c8\ub2e4.')+'</p>';return;}
+    scheduleId=item.id;
+    const ready=importedSchedule?.selection.event.id===item.id,selection=scheduledSelection(item);
+    const acts=item.acts||[],references=item.videos||[];
+    const img=safeURL(item.poster);
+    panel.innerHTML='<section class="schedule-dates"><h2>'+t('Upcoming shows','\uc608\uc815 \uacf5\uc5f0')+'</h2>'+list.map(row=>button('scheduleDate',esc(row.date)+'<small>'+esc(row.title)+'</small>','data-schedule-id="'+esc(row.id)+'" aria-pressed="'+(row.id===item.id)+'"')).join('')+'</section>'+
+      '<section class="schedule-poster"><h2>'+esc(item.title)+'</h2><p>'+esc(item.start||'')+' '+esc(item.price||'')+'</p><div class="schedule-poster-image">'+(img?'<img loading="lazy" referrerpolicy="no-referrer" src="'+esc(img)+'" alt="'+esc(item.title)+'" >':'')+'<span>'+t('Original event poster','\uacf5\uc5f0 \ud3ec\uc2a4\ud130 \uc6d0\ubcf8')+'</span></div>'+
+      (safeURL(item.original||item.source)?'<a href="'+esc(item.original||item.source)+'" target="_blank" rel="noopener noreferrer">'+t('View source / poster rights belong to their owners','\uc6d0\ubcf8 \ud655\uc778 / \ud3ec\uc2a4\ud130 \uad8c\ub9ac\ub294 \uc6d0\uc791\uc790\uc5d0\uac8c')+'</a>':'')+'</section>'+
+      '<section class="schedule-lineup"><h2>'+t('Confirmed lineup','\ud655\uc778\ub41c \ub77c\uc778\uc5c5')+'</h2><ol>'+acts.map(act=>'<li><small>'+esc((act.date&&act.date!==item.date?act.date+' ':'')+(act.time||''))+'</small><strong>'+esc(act.name)+'</strong>'+(item.kind==='live'&&!act.videoId?' <em>'+t('Video pending verification','\uc601\uc0c1 \ud655\uc778 \uc911')+'</em>':'')+'</li>').join('')+'</ol>'+
+      (item.kind==='dj'?'<h3>'+t('DJ video references (not the performance itself)','DJ \ucc38\uace0 \uc601\uc0c1 (\uc2e4\uc81c \uacf5\uc5f0\uacfc \ubcc4\ub3c4)')+'</h3><ol>'+references.map(ref=>'<li>'+esc(ref.name)+' <small>'+esc(ref.title||'')+'</small></li>').join('')+'</ol>':'')+
+      (item.selectionNote?'<p>'+esc(t(item.selectionNote,'\uacf5\uc5f0 \uacf5\uc9c0\uc5d0 \uac1c\ubcc4 \uc544\ud2f0\uc2a4\ud2b8\uba85\uc774 \uc5c6\uc5b4 \uc7a5\ub974\uc640 \uc2dc\ub300\ub97c \uae30\uc900\uc73c\ub85c \uc120\uc815\ud55c \ucc38\uace0 \uc601\uc0c1\uc785\ub2c8\ub2e4. \uc2e4\uc81c \uc120\uace1 \ubaa9\ub85d\uc774 \uc544\ub2d9\ub2c8\ub2e4.'))+'</p>':'')+(item.orderUnconfirmed?'<p>'+t('Actual performance order not confirmed.','\uc2e4\uc81c \uacf5\uc5f0 \uc21c\uc11c \ubbf8\ud655\uc778')+'</p>':'')+(item.lineupPartial?'<p>'+t('Lineup information is incomplete.','\ub77c\uc778\uc5c5 \uc77c\ubd80\ub9cc \ud655\uc778\ub428')+'</p>':'')+
+      button('importSchedule',ready?t('Lineup added','\ub77c\uc778\uc5c5 \ucd94\uac00 \uc644\ub8cc'):t('Add full lineup','\ub77c\uc778\uc5c5 \uc804\uccb4 \ucd94\uac00'),(!selection||ready?'disabled':''))+
+      button('startSchedule',t('Start show','\uacf5\uc5f0 \uc2dc\uc791'),(!ready||!(canLaunch()||canUseLineupDefaults())?'disabled':''))+'</section>';
+    panel.querySelector('img')?.addEventListener('error',event=>event.target.hidden=true,{once:true});
+  }
   function draw(){
     const [,en,ko,art,face,enLine,koLine]=owners[owner()]||owners[2];
     dialog.dataset.owner=art;
     const details=info();
     dialog.setAttribute('aria-label',t('Planning room','\uae30\ud68d\uc2e4'));
     dialog.innerHTML='<nav class="monitor-room-tabs" aria-label="'+t('Planning sections','\uae30\ud68d\uc2e4 \uba54\ub274')+'">'+
-      '<div class="monitor-room-nav">'+button('tab',t("Today's lineup",'\uc624\ub298\uc758 \ub77c\uc778\uc5c5'),'data-room-tab="lineup"')+(hidePreparation()?'':button('tab',t('Show prep','\uacf5\uc5f0 \uc900\ube44'),'data-room-tab="booking"'))+'<button type="button" data-action="ui:staff">'+t('Staff','\uc9c1\uc6d0')+'</button><button type="button" data-action="ui:upgrades">'+t('Facilities','\uc2dc\uc124')+'</button></div>'+
+      '<div class="monitor-room-nav">'+button('tab',t("Today's lineup",'\uc624\ub298\uc758 \ub77c\uc778\uc5c5'),'data-room-tab="lineup"')+button('tab',t('Upcoming shows','\uc608\uc815 \uacf5\uc5f0'),'data-room-tab="scheduled"')+(hidePreparation()?'':button('tab',t('Show prep','\uacf5\uc5f0 \uc900\ube44'),'data-room-tab="booking"'))+'<button type="button" data-action="ui:staff">'+t('Staff','\uc9c1\uc6d0')+'</button><button type="button" data-action="ui:upgrades">'+t('Facilities','\uc2dc\uc124')+'</button></div>'+
       '<div class="monitor-header-actions"><strong class="monitor-day" data-monitor-day></strong><strong class="monitor-count"></strong><button type="button" data-action="ui:language">'+t('Korean','ENGLISH')+'</button><button type="button" data-action="lobby">'+t('Save / Lobby','\uc800\uc7a5 / \ub85c\ube44')+'</button></div></nav>'+
       '<div class="monitor-scene monitor-pane" data-monitor-pane="lineup"><section class="monitor-illustration"><img class="monitor-office-art" src="'+esc(asset('office/desk-'+art+'.png'))+'" alt="'+esc(t(en,ko)+' '+t('booking office','\uae30\ud68d\uc2e4'))+'"><div class="monitor-speech"><img src="'+esc(asset(face))+'" alt=""><div><strong>'+esc(t(en,ko))+'</strong><p>'+esc(t(enLine,koLine))+'</p></div></div></section>'+
-      '<section class="monitor-terminal"><div class="monitor-bezel">MONITOR 01 / LIVE CUE</div><div class="monitor-search"><input data-monitor-query type="search" maxlength="70" placeholder="'+t('Name, initials or genre','\ud55c\uae00\u00b7\uc601\ubb38\u00b7\uc22b\uc790 / \ud300\uba85\u00b7\ucd08\uc131\u00b7\uc7a5\ub974')+'" aria-label="'+t('Search band name, initials or genre','\ud300\uba85\u00b7\ucd08\uc131\u00b7\uc7a5\ub974 \uac80\uc0c9')+'">'+button('clear',t('Clear','\uc9c0\uc6b0\uae30'))+'</div>'+
+      '<section class="monitor-terminal"><div class="monitor-bezel">MONITOR 01 / LIVE CUE</div><div class="monitor-search"><input data-monitor-query type="search" maxlength="70" placeholder="'+t('Name, initials or genre','\ud55c\uae00\u00b7\uc601\ubb38\u00b7\uc22b\uc790 / \ud300\uba85\u00b7\ucd08\uc131\u00b7\uc7a5\ub974')+'" aria-label="'+t('Search band name, initials or genre','\ud300\uba85\u00b7\ucd08\uc131\u00b7\uc7a5\ub974 \uac80\uc0c9')+'">'+button('clear',t('Clear','\uc9c0\uc6b0\uae30'))+button('tab',t('Upcoming','\uc608\uc815 \uacf5\uc5f0'),'data-room-tab="scheduled"')+'</div>'+
       '<div class="monitor-genres" role="group" aria-label="'+t('Genres','\uc7a5\ub974')+'">'+button('genre',genreName('all',t),'data-genre="all"')+
       '<select data-genre-detail aria-label="'+t('Detailed genre','\uc138\ubd80 \uc7a5\ub974')+'"><option value="">'+t('More genres','\uc138\ubd80 \uc7a5\ub974')+'</option>'+
       genres.filter(([id])=>id!=='all').slice().sort((a,b)=>t(a[1],a[2]).localeCompare(t(b[1],b[2]),t('en','ko'))).map(([id,en,ko])=>'<option value="'+id+'">'+esc(t(en,ko))+'</option>').join('')+'</select>'+
       quickGenres.slice(1).map(id=>button('genre',genreName(id,t),'data-genre="'+id+'"')).join('')+'</div>'+
       '<p class="monitor-directory" role="status"></p><div class="monitor-results" aria-label="'+t('Available bands','\uc120\ud0dd \uac00\ub2a5\ud55c \ubc34\ub4dc')+'"></div>'+
       '<nav class="monitor-pagination" aria-label="'+t('Artist directory pages','\uc544\ud2f0\uc2a4\ud2b8 \ubaa9\ub85d \ud398\uc774\uc9c0')+'">'+button('prevPage',t('Previous','\uc774\uc804'),'data-page-control')+'<span class="monitor-page-number" data-page-control aria-live="polite"></span>'+button('nextPage',t('Next','\ub2e4\uc74c'),'data-page-control')+button('retrySearch',t('Retry','\ub2e4\uc2dc \ubd88\ub7ec\uc624\uae30'),'hidden')+'</nav><div class="monitor-cue" tabindex="-1"><h3>'+t('Set order','\uacf5\uc5f0 \uc21c\uc11c')+'</h3><ol class="monitor-slots"></ol></div></section></div>'+
-      '<div class="monitor-pane monitor-booking" data-monitor-pane="booking" hidden></div><div class="monitor-pane monitor-manage" data-monitor-pane="manage" hidden></div>'+
+      '<div class="monitor-pane monitor-scheduled" data-monitor-pane="scheduled" hidden></div><div class="monitor-pane monitor-booking" data-monitor-pane="booking" hidden></div><div class="monitor-pane monitor-manage" data-monitor-pane="manage" hidden></div>'+
       '<footer data-monitor-footer><p class="showcase-note" data-showcase-status role="status"></p>'+'<button type="button" data-monitor="tab" data-room-tab="booking" data-monitor-prep>'+t('Show prep','\uacf5\uc5f0 \uc900\ube44')+'</button><a data-showcase-youtube target="_blank" rel="noopener noreferrer" hidden></a><button type="button" data-showcase-launch>'+t('Start show','\uacf5\uc5f0 \uc2dc\uc791')+'</button></footer>'+
       '<details class="monitor-video-fallback" hidden><summary>'+t('Links by act','\ud300\ubcc4 YouTube \ub9c1\ud06c')+'</summary><div class="showcase-links"></div></details><p class="monitor-disclaimer">'+(mobile?t('Tap Play in YouTube if needed. A floating player depends on your device and YouTube settings.','\ud544\uc694\ud558\uba74 YouTube\uc5d0\uc11c \uc7ac\uc0dd\uc744 \ub204\ub974\uc138\uc694. \uc791\uc740 \ucc3d\uc740 \uae30\uae30\uc640 YouTube \uc124\uc815\uc5d0 \ub530\ub77c\uc694.')+' ':'')+t('Stage animations are fictional and do not sync to YouTube.','\uac00\uc0c1 \ubb34\ub300 \uc560\ub2c8\uba54\uc774\uc158\uc740 YouTube\uc640 \uc790\ub3d9 \ub3d9\uae30\ud654\ub418\uc9c0 \uc54a\uc544\uc694.')+'</p>';
     dialog.querySelector('[data-monitor-query]').value=query;
@@ -166,14 +190,15 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     if(locale!==t('en','ko')||ownerAt!==owner()){draw();return;}
     const day=dialog.querySelector('[data-monitor-day]'),caption=t('Day ','')+details.day+t('','\uc77c\ucc28')+' / '+details.cash;
     if(day.textContent!==caption)day.textContent=caption;
-    const panel=details.operation?'manage':hidePreparation()?'lineup':tab;
+    const panel=details.operation?'manage':tab==='scheduled'?'scheduled':hidePreparation()?'lineup':tab;
     for(const section of dialog.querySelectorAll('[data-monitor-pane]'))section.hidden=section.dataset.monitorPane!==panel;
     for(const trigger of dialog.querySelectorAll('[data-room-tab]'))trigger.setAttribute('aria-pressed',String(trigger.dataset.roomTab===panel));
     dialog.querySelector('[data-monitor-footer]').hidden=panel!=='lineup';
     dialog.querySelector('.monitor-disclaimer').hidden=panel!=='lineup';
     const fallback=dialog.querySelector('.monitor-video-fallback');
     fallback.hidden=panel!=='lineup'||!prepared||order().length<2;
-    if(panel==='booking'){
+    if(panel==='scheduled'){if(lastPanel!==panel||lastReady!==details.ready)renderSchedule();}
+    else if(panel==='booking'){
       const markup=booking(),signature=markup+'|'+details.ready;
       if(bookingSignature!==signature){
         const content=dialog.querySelector('.monitor-booking');
@@ -239,9 +264,16 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     if(lineupEdit&&document.activeElement?.matches('[data-monitor-query]'))document.activeElement.blur();
     let selector='',fallback='';
     if(act==='tab'){
-      tab=b.dataset.roomTab==='booking'&&!hidePreparation()?'booking':'lineup';
+      tab=b.dataset.roomTab==='scheduled'?'scheduled':b.dataset.roomTab==='booking'&&!hidePreparation()?'booking':'lineup';
       const close=info().operation?dialog.querySelector('.monitor-manage .operations-close'):null;if(close)close.click();
       update();return;
+    }else if(act==='scheduleDate'){
+      scheduleId=b.dataset.scheduleId;importedSchedule=null;renderSchedule();return;
+    }else if(act==='importSchedule'){
+      importedSchedule=scheduledSelection(currentEvent());renderSchedule();return;
+    }else if(act==='startSchedule'){
+      if(!importedSchedule||!(canLaunch()||canUseLineupDefaults()))return;
+      launch(importedSchedule.lineup,importedSchedule.selection,!canLaunch());return;
     }else if(act==='toggle'){
       const j=selected.indexOf(id);
       if(j>=0){selected.splice(j,1);picked.delete(id);}else if(selected.length<SHOWCASE_LIMIT){const entry=remote.find(r=>r.id===id);if(entry)picked.set(id,entry);if(entry||showcaseBand(id))selected.push(id);}
@@ -281,7 +313,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     close(){dialog.hidden=true;stopSearch();},
     update,
     setInert(value){dialog.inert=value;},
-    reset(){revision++;stopSearch();picked.clear();remote=[];searchState='';pageIndex=0;selected=[];query='';genre='all';tab='lineup';externalAudio=false;prepared=null;showSearchLinks=false;lastReady=null;},
+    reset(){revision++;stopSearch();picked.clear();remote=[];searchState='';pageIndex=0;selected=[];query='';genre='all';tab='lineup';scheduleId='';importedSchedule=null;externalAudio=false;prepared=null;showSearchLinks=false;lastReady=null;},
     get active(){return !dialog.hidden;},
     get externalAudio(){return externalAudio;}
   };

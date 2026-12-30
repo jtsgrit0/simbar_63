@@ -23,6 +23,7 @@ import {createShowcaseDesk,isAppleMobile} from './showcase-desk.js';
 import {showcaseSet,showcaseBand,showcaseYoutubeUrl,youtubeVideoUrl,youtubeSearchUrl} from './showcase.js';
 import {lineupVideoLinks} from './lineup-video-snapshot.js';
 import {SHOWCASE_MUSIC} from './showcase-music.js';
+import {createInlineVideo} from './inline-video.js';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=(v,sign=false)=>(sign&&v>0?'+':'')+'₩'+Math.round((+v||0)*1000).toLocaleString('ko-KR');
@@ -251,13 +252,14 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   const appleMobile=isAppleMobile();
   const preserveExternalAudio=()=>appleMobile&&(showcaseDesk.externalAudio||showcaseLineup().length>0);
   const canLaunchShowcase=()=>!orientationBlocked&&g.phase==='planning'&&g.metrics().canLaunch===true;
+  const inlineVideo=createInlineVideo({host,t,onchange:()=>{dirty=true;}});
   const showArtist=id=>showcaseBand(id)||(g.journey.showcaseSelection?.names?.[id]?{id,en:g.journey.showcaseSelection.names[id],ko:g.journey.showcaseSelection.names[id]}:null);
   const canUseLineupDefaults=()=>!orientationBlocked&&g.phase==='planning';
   const showcaseDesk=createShowcaseDesk({host,t,asset,owner:()=>g.owner,canLaunch:canLaunchShowcase,canUseLineupDefaults,
     hidePreparation:()=>true,booking:()=>'',info:()=>({day:g.journey.day,cash:money(g.state.money),ready:canLaunchShowcase(),operation:ui.menu==='operations'?operations():''}),
     launch:(lineup,videoConfig,useLineupDefaults)=>{
     const result=run('launch',{showcaseLineup:lineup,showcaseSelection:videoConfig,useLineupDefaults});
-    if(result.success){ui.menu=null;dayDeskMusic.stop();music.suspend();warmRelevantPatrons();}
+    if(result.success){ui.menu=null;if(videoConfig?.scheduled)ui.liveTab='music';dayDeskMusic.stop();music.suspend();warmRelevantPatrons();}
     return result;
   }});
   const dayDeskMusic=new DayDeskMusic();
@@ -292,12 +294,13 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   const albumArt=new AlbumArtLoader({baseURL:base,covers:assets.albumCovers});let requestedAlbumIndex=-1;
   const requestAlbum=(force=false)=>{const index=g.state.playlist;if(!music.awake||(!force&&index===requestedAlbumIndex))return;requestedAlbumIndex=index;albumArt.ensure(index);};
   const syncOrientation=(box=host.getBoundingClientRect())=>{orientationBlocked=box.height>box.width;host.dataset.orientation=orientationBlocked?'portrait':'landscape';orientationGate.hidden=true;if(orientationBlocked){try{window.parent.simbarLandscapeDisplay?.refit();}catch{}}if(orientationBlocked)dartsController?.cancelGesture?.();applyDartsInert();showcaseDesk.setInert(orientationBlocked);if(orientationBlocked)music.suspend();return box;};
-  const resize=()=>{const box=syncOrientation(),s=Math.sqrt(box.width/1920*box.height/1080);ref.style.width=box.width/s+'px';ref.style.height=box.height/s+'px';ref.style.transform=`scale(${s})`;ref.style.setProperty('--guide-unit',1/Math.max(.01,s)+'px');const title=ref.querySelector('.owner-title');if(title){const fit=Math.min(1,(box.width/s-48)/1480,(box.height/s-48)/900);title.style.transform=`translate(-50%,-50%) scale(${Math.max(.1,fit)})`;}const results=ref.querySelector(".results-ref");if(results){const fit=Math.min(1,(box.width/s-24)/1080,(box.height/s-24)/900);results.style.transform=`translate(-50%,-50%) scale(${Math.max(.1,fit)})`;}viewMode.resize();world.resize?.();layoutBottomDock();layoutTrackTitles();};
+  const resize=()=>{const box=syncOrientation(),s=Math.sqrt(box.width/1920*box.height/1080);ref.style.width=box.width/s+'px';ref.style.height=box.height/s+'px';ref.style.transform=`scale(${s})`;ref.style.setProperty('--guide-unit',1/Math.max(.01,s)+'px');const title=ref.querySelector('.owner-title');if(title){const fit=Math.min(1,(box.width/s-48)/1480,(box.height/s-48)/900);title.style.transform=`translate(-50%,-50%) scale(${Math.max(.1,fit)})`;}const results=ref.querySelector(".results-ref");if(results){const fit=Math.min(1,(box.width/s-24)/1080,(box.height/s-24)/900);results.style.transform=`translate(-50%,-50%) scale(${Math.max(.1,fit)})`;}inlineVideo.resize();viewMode.resize();world.resize?.();layoutBottomDock();layoutTrackTitles();};
   const closeMenu=(resume=true)=>{const was=ui.menu;ui.menu=null;ui.pendingService=false;ui.petMenuOpen=false;if(resume&&was&&was!=='service'&&!ui.wasPaused)g.act('resume');dirty=true;};
   // Guest orders stay live; management menus retain their pause behavior.
   const openMenu=menu=>{if(viewMode.transitioning||viewMode.viewing&&menu!=='settings')return;if(ui.menu===menu){closeMenu();return;}if(ui.menu)closeMenu();ui.wasPaused=g.paused;ui.menu=menu;ui.floorOpen=false;if(menu==='service'&&g.orders[0])announcedOrders.add(g.orders[0]);if(menu!=='service'&&(g.playing||g.closing)&&!g.paused)g.act('pause',{reason:'menu'});dirty=true;};
   const run=(action,payload={})=>{
     const result=g.act(action,payload);
+    if(result.success&&action==='continue'&&g.journey.showcaseSelection?.scheduled)ui.liveTab='music';
     if(action==='festival'&&result.success&&result.code==='festival_started'){
       actionPresentationLive=true;
       actionImpact.show(result.id,g.language);
@@ -382,21 +385,41 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   const trackStepIcon=next=>'<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">'+(next?'<path d="M3 3l8 5-8 5z"/><path d="M12.25 3h1.75v10h-1.75z"/>':'<path d="M13 3l-8 5 8 5z"/><path d="M2 3h1.75v10H2z"/>')+'</svg>';
   const allowedTracks=()=>{const tracks=g.metrics().allowedTracks;return Array.isArray(tracks)&&tracks.length?tracks:catalog.playlists.map((_,i)=>i);};
   const trackLabel=track=>{const count=playStats.count(track.trackId),formatted=count===null?null:count.toLocaleString(g.language==='en'?'en-US':'ko-KR');return name(track)+' · '+(formatted===null?(playStats.state==='unavailable'?t('play count unavailable','재생 수 확인 불가'):t('loading play count','재생 수 확인 중')):t(formatted+' plays','재생 '+formatted+'회'));};
+  function showcaseEntries(){
+    const lineup=showcaseLineup(),selection=g.journey.showcaseSelection||SHOWCASE_MUSIC;
+    const fallback=selection.scheduled?null:lineupVideoLinks(lineup,selection.names||{});
+    const entries=lineup.map(id=>{
+      const band=showArtist(id);
+      const label=t(band?.en||id,band?.ko||id);
+      return {id,name:label,videoId:selection.videos?.[id]||(!selection.scheduled&&(SHOWCASE_MUSIC.videos[id]||fallback?.videos?.[id]))||null};
+    });
+    const references=(selection.references||[]).map((ref,i)=>({id:'ref-'+i,name:ref.name+(ref.title?' / '+ref.title:''),videoId:ref.videoId,reference:true,role:ref.role}));
+    return selection.event?.kind==='dj'?references:entries;
+  }
   function liveConsole(){
     const musicTab=ui.liveTab==='music'||!g.playing,tab=(id,en,ko)=>button('ui:liveTab',g.language==='en'?t(en,ko):`<span class="live-tab-label"><img class="live-tab-icon" src="${esc(asset('ui-reference/mobile-re-v20261114-'+(id==='festival'?'crowd-action':'playlist')+'-icon.png'))}" width="18" height="18" alt="" aria-hidden="true" draggable="false"><span>${t(en,ko)}</span></span>`,{tab:id},`role="tab" aria-selected="${musicTab?id==='music':id==='festival'}" aria-controls="live-${id}" class="${(musicTab?id==='music':id==='festival')?'selected':''}"`);
     const tabs=`<div class="live-console-tabs" role="tablist" aria-label="${t('Live controls','라이브 컨트롤')}">${tab('festival','ACTIONS','\uc561\uc158')}${tab('music','PLAYLIST','재생 목록')}</div>`;
     const showcase=showcaseLineup(),nowId=currentShowcaseBand();
     const videos=g.journey.showcaseSelection||SHOWCASE_MUSIC;
-    const playlist=videos.manual?null:showcaseYoutubeUrl(showcase,videos);
-    const fallback=lineupVideoLinks(showcase,videos.names||{});
-    const tracks=showcase.map(id=>{
-      const band=showArtist(id),label=t(band?.en||id,band?.ko||id);
-      const url=youtubeVideoUrl(videos.videos?.[id])||(videos.manual&&(youtubeVideoUrl(SHOWCASE_MUSIC.videos[id])||fallback.individual[id]))||youtubeSearchUrl(label);
-      return `<a class="showcase-track${id===nowId?' current':''}" data-playlist="showcase-${esc(id)}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(label)}"><span class="track-title"><span class="track-title-runner"><span class="track-title-text">${esc(label)}</span></span></span></a>`;
+    const tracks=showcaseEntries().map(entry=>{
+      const {id,name:label,videoId,reference,role}=entry;
+      const url=youtubeVideoUrl(videoId);
+      const current=id===nowId||!!videoId&&videoId===inlineVideo.selected;
+      const trackContent=`<span class="track-title"><span class="track-title-runner"><span class="track-title-text">${reference?esc(role==='thematic-simbar-curation'?t('Theme pick: ','\ud14c\ub9c8 \uc120\uace1: '):t('Reference: ','\ucc38\uace0 \uc601\uc0c1: ')):''}${esc(label)}</span></span></span>`;
+      const key='showcase-'+esc(id);
+      if(url&&inlineVideo.visible){
+        return `<button type="button" class="showcase-track${current?' current':''}" data-inline-video="${esc(videoId)}" data-playlist="${key}" title="${esc(label)}">${trackContent}</button>`;
+      }
+      if(url)return `<a class="showcase-track${current?' current':''}" data-playlist="${key}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(label)}">${trackContent}</a>`;
+      const search=youtubeSearchUrl(label);
+      if(reference||videos.scheduled)return `<span class="showcase-track-unavailable" data-playlist="${key}">${trackContent}<small>${t('No verified clip','\uc601\uc0c1 \ubbf8\ud655\uc778')}</small></span>`;
+      return `<a class="showcase-track${current?' current':''}" data-playlist="${key}" href="${esc(search)}" target="_blank" rel="noopener noreferrer">${trackContent}<small>${t('Search','\uac80\uc0c9')}</small></a>`;
     }).join('');
-    const youtubeNote=t('Select a band to watch its video on YouTube.','\ud300 \uc774\ub984\uc744 \ub204\ub974\uba74 YouTube\uc5d0\uc11c \uc601\uc0c1\uc744 \ubcfc \uc218 \uc788\uc2b5\ub2c8\ub2e4.');
-    const playlistLink=playlist?'<br>'+link(playlist,t('Open playlist on YouTube','YouTube \uc7ac\uc0dd\ubaa9\ub85d \uc5f4\uae30')):'';
-    const body=musicTab&&showcase.length?`<div class="live-body music-body showcase-now" id="live-music" role="tabpanel"><div class="track-list showcase-track-list" aria-label="${t("Tonight's lineup",'\uc624\ub298\uc758 \ub77c\uc778\uc5c5')}">${tracks}</div><p class="showcase-youtube-note"><span>${youtubeNote}</span>${playlistLink}</p></div>`:musicTab?`<div class="live-body music-body" id="live-music" role="tabpanel"><div class="music-transport"><div class="now" data-bind="nowPlaying"></div><div class="music-controls">${button('ui:musicPrevious',trackStepIcon(false),{},'aria-label="'+t('Previous track','이전 곡')+'"')}${button('ui:musicToggle',music.paused||!music.awake||music.blocked||music.failed?'▶':'Ⅱ',{},'aria-label="'+t('Play or pause music','음악 재생 또는 일시정지')+'"')}${button('ui:musicNext',trackStepIcon(true),{},'aria-label="'+t('Next track','다음 곡')+'"')}</div></div><div class="track-list" aria-label="${t('Tonight’s tracks','오늘의 음원 목록')}">${catalog.playlists.map((p,i)=>{const available=allowedTracks().includes(i),label=trackLabel(p);return button('playlist',`<span class="track-number">${String(i+1).padStart(2,'0')}</span><span class="track-title" title="${esc(label)}"><span class="track-title-runner"><span class="track-title-text">${esc(label)}</span></span></span><span class="track-state">${available?(g.state.playlist===i?'♪':''):'🔒'}</span>`,{index:i},`data-playlist="${i}" title="${esc(available?label:t('Not in tonight’s booked lineup','오늘 섭외한 출연진의 곡이 아닙니다'))}" class="${g.state.playlist===i?'current':''}" ${available?'':'disabled'}`);}).join('')}</div></div>`
+    const referenceNotice=videos.event?.kind==='dj'&&videos.references?.length?t('Reference videos are distinct from the advertised performers and not an actual setlist.','\ucc38\uace0 \uc601\uc0c1\uc740 \uc2e4\uc81c \ucd9c\uc5f0\uc9c4 \ub610\ub294 \uc14b\ub9ac\uc2a4\ud2b8\uac00 \uc544\ub2d9\ub2c8\ub2e4.'):'';
+    const thematicNotice=videos.event?.kind==='dj'&&videos.references?.some(ref=>ref.role==='thematic-simbar-curation')?t('No individual artists announced: genre and era examples selected by SIMBAR.','\uacf5\uc9c0\uc5d0 \uac1c\ubcc4 \uc544\ud2b8\ud2f0\uc2a4\ud2b8\uac00 \uc5c6\uc5b4 \uc7a5\ub974\uc640 \uc2dc\ub300\ubcc4 SIMBAR \ucc38\uace0 \uc120\uace1\uc744 \uc81c\uacf5\ud569\ub2c8\ub2e4.'):'';
+    const youtubeNote=inlineVideo.visible?'':t('Open a video on YouTube.','YouTube\uc5d0\uc11c \uc601\uc0c1\uc744 \uc5ec\uc138\uc694.');
+    const playlistLink='';
+    const body=musicTab&&showcase.length?`<div class="live-body music-body showcase-now" id="live-music" role="tabpanel"><div class="track-list showcase-track-list" aria-label="${t("Tonight's lineup",'\uc624\ub298\uc758 \ub77c\uc778\uc5c5')}">${referenceNotice?`<p class="showcase-reference-note" title="${esc(thematicNotice||videos.event?.selectionNote||referenceNotice)}">${esc(thematicNotice||referenceNotice)}</p>`:''}${tracks}</div>${youtubeNote?`<p class="showcase-youtube-note"><span>${youtubeNote}</span>${playlistLink}</p>`: ''}</div>`:musicTab?`<div class="live-body music-body" id="live-music" role="tabpanel"><div class="music-transport"><div class="now" data-bind="nowPlaying"></div><div class="music-controls">${button('ui:musicPrevious',trackStepIcon(false),{},'aria-label="'+t('Previous track','이전 곡')+'"')}${button('ui:musicToggle',music.paused||!music.awake||music.blocked||music.failed?'▶':'Ⅱ',{},'aria-label="'+t('Play or pause music','음악 재생 또는 일시정지')+'"')}${button('ui:musicNext',trackStepIcon(true),{},'aria-label="'+t('Next track','다음 곡')+'"')}</div></div><div class="track-list" aria-label="${t('Tonight’s tracks','오늘의 음원 목록')}">${catalog.playlists.map((p,i)=>{const available=allowedTracks().includes(i),label=trackLabel(p);return button('playlist',`<span class="track-number">${String(i+1).padStart(2,'0')}</span><span class="track-title" title="${esc(label)}"><span class="track-title-runner"><span class="track-title-text">${esc(label)}</span></span></span><span class="track-state">${available?(g.state.playlist===i?'♪':''):'🔒'}</span>`,{index:i},`data-playlist="${i}" title="${esc(available?label:t('Not in tonight’s booked lineup','오늘 섭외한 출연진의 곡이 아닙니다'))}" class="${g.state.playlist===i?'current':''}" ${available?'':'disabled'}`);}).join('')}</div></div>`
       :`<div class="live-body festival-body" id="live-festival" role="tabpanel"><div class="festival-summary"><span>${t('AUDIENCE','관객')} <b data-bind="festivalAudience"></b></span><span>${t('ORDERS','주문 빈도')} <b data-bind="festivalOrders"></b></span></div><div class="festival-actions" aria-label="${t('Audience response actions','관객 호응 동작')}">${Festival.actions.map(action=>button('festival',`<span class="festival-action-name">${esc(action.icon||'♪')} ${esc(name(action))}</span><small data-festival-cooldown="${action.id}"></small>`,{id:action.id},`data-festival-action="${action.id}" title="${esc(t('Raise response, cocktail orders and attendance.','손님·공연 호응을 높여 칵테일 주문과 관객 유입을 늘립니다.'))}" aria-pressed="false"`)).join('')}</div><div class="festival-feedback" data-bind="festivalFeedback" aria-live="polite"></div><div class="festival-progress"><i data-width="festivalProgress"></i></div><div class="festival-hint" data-bind="festivalCocktails"></div></div>`;
     return `<section class="ref-panel live-console gold-border ${musicTab?'music-tab':'festival-tab'}" aria-label="${t('Live venue console','공연 라이브 컨트롤')}">${tabs}${body}</section>`;
   }
@@ -724,6 +747,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     const petFocus=active?.closest?.('.pet-three-preview')&&css.contains(active);
     const focused=hudRoot.contains(active)||petFocus?active:null,focusAction=focused?.dataset.action,focusPayload=focused?.dataset.payload;
     for(const [tab,selector] of [['festival','.festival-actions'],['music','.track-list']]){const list=hudRoot.querySelector(selector);if(list)consoleScroll[tab]=list.scrollTop;}
+    inlineVideo.sync({enabled:(g.playing||g.closing)&&!dartsActive,entries:showcaseEntries(),key:(g.playing||g.closing)?g.owner+':'+g.journey.day+':'+JSON.stringify(g.journey.showcaseSelection):null});
     hudRoot.innerHTML=hud();
     for(const [tab,selector] of [['festival','.festival-actions'],['music','.track-list']]){const list=hudRoot.querySelector(selector);if(list)list.scrollTop=consoleScroll[tab];}
     ref.innerHTML=(g.phase==='lobby'?lobby():g.phase==='guide'?guide():g.phase==='results'?(mobileSettlement.matches?mobileResults():results()):'');
@@ -930,6 +954,8 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     }
   }else if(action.startsWith('ui:'))uiAction(action.slice(3),p);else{if(['menuItem','prepare'].includes(action)&&ui.menu==='service')closeMenu();if(['lobby','next','retry','start','continue','resume'].includes(action))ui.menu=null;const result=run(action,p);if(action==='menuItem'&&!result.success&&result.code==='wrong_item')ui.pendingService=true;if(action==='playlist'&&allowedTracks().includes(p.index)){run('musicState',{paused:false});music.select();}}if(g.phase!=='planning')dayDeskMusic.stop();if(!['ui:viewMode','ui:darts','festival'].includes(action))wakeAudio();warmRelevantPatrons();}
   const clickHandler=e=>{
+    const video=e.target.closest('[data-inline-video]');
+    if(video&&host.contains(video)&&!orientationBlocked&&!dartsActive){e.preventDefault();inlineVideo.select(video.dataset.inlineVideo);return;}
     const b=e.target.closest('[data-action]'),trusted=e.isTrusted;
     if(!b||!host.contains(b)||b.disabled){
       if(trusted&&dayDeskMusic.usesMedia&&g.phase==='planning')syncDayDeskMusic(true);
@@ -979,7 +1005,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   const structure=()=>{const j=g.journey,p=j.booking,r=g.reaction;return JSON.stringify([g.phase,g.language,g.owner,g.paused,ui,j.guideStep,p?.deskVersion,p?.freewillSelected,p?.deskDoneMask,p?.showId,p?.ticketTier,p?.promotions,p?.campaignStage,p?.soundcheckMinutes,p?.entranceMusicChoice,p?.secondSetIntro,p?.encoreSeed,p?.encoreChoice,ui.menu==='service'&&!ui.petMenuOpen?petOrderManager(g,true)?.mood:null,ui.menu==='service'?getPetCorrection(g.orders[0])?.serial:null,j.completedNights,g.state.playlist,g.orders[0]?.id,g.orders[0]?.item,p?.venue,j.ffSafetyResolved,j.goldenBell?.seen,g.phase==='planning'?g.state.money:ui.menu==='operations'?g.state.money:0,g.state.staff,g.state.upgrades,g.state.activeEvent,g.state.wageDebt>0,!!g.pour,g.pour?.item,r?.activeKind,r?.activeStage,r?.cooldown>0,g.guestExitFinished,j.musicPaused,j.afterShow?.departureStarted,currentShowcaseBand()]);};
   // Focus changes do not pause the venue or its music. Hidden tabs use a timer
   // for the same game rules, while visible windows keep smooth canvas frames.
-  const frame=(now,dt,{hidden})=>{if(stopped)return;if(g.pour)syncPourMotion();g.setMusicPlaybackActive(music.playing);g.setViewServiceActive(viewMode.viewing&&g.playing);g.setViewClosingActive(viewMode.viewing&&g.closing);if(!orientationBlocked)g.tick(dt);if(!g.playing||g.paused||dartsActive||orientationBlocked||g.inspection.freezePerformers||!g.journey.festival.activeId)clearActionPresentation();warmRelevantPatrons();syncMusic();syncDayDeskMusic();if(previousPhase!==g.phase){if(dartsActive&&!g.playing){dartsController?.close();finishDarts(false);}if(g.phase==='results'&&['playing','closing','guide'].includes(previousPhase))freshSettlement=settlementKey();if(g.phase==='planning'){showcaseDesk.reset();}else showcaseDesk.close();if(!['playing','closing'].includes(g.phase)){viewMode.reset();g.setViewServiceActive(false);g.setViewClosingActive(false);viewReturnTab=null;}ui.menu=null;ui.floorOpen=false;previousPhase=g.phase;dirty=true;}maybeOrderPopup();const key=structure();if((dirty||key!==lastKey)&&!viewMode.transitioning){rebuild();lastKey=key;nextHud=0;}if(!hidden&&now>=nextHud)update();if(settlementNodes)syncSettlementMotion();observation.sync(hidden||orientationBlocked||dartsActive||viewMode.viewing||viewMode.transitioning||
+  const frame=(now,dt,{hidden})=>{if(stopped)return;if(g.pour)syncPourMotion();g.setMusicPlaybackActive(music.playing);g.setViewServiceActive(viewMode.viewing&&g.playing);g.setViewClosingActive(viewMode.viewing&&g.closing);if(!orientationBlocked)g.tick(dt);if(!g.playing||g.paused||dartsActive||orientationBlocked||g.inspection.freezePerformers||!g.journey.festival.activeId)clearActionPresentation();warmRelevantPatrons();syncMusic();syncDayDeskMusic();if(previousPhase!==g.phase){if(g.phase==='playing'&&g.journey.showcaseSelection?.scheduled&&previousPhase!=='playing')ui.liveTab='music';if(dartsActive&&!g.playing){dartsController?.close();finishDarts(false);}if(g.phase==='results'&&['playing','closing','guide'].includes(previousPhase))freshSettlement=settlementKey();if(g.phase==='planning'){showcaseDesk.reset();}else showcaseDesk.close();if(!['playing','closing'].includes(g.phase)){viewMode.reset();g.setViewServiceActive(false);g.setViewClosingActive(false);viewReturnTab=null;}ui.menu=null;ui.floorOpen=false;previousPhase=g.phase;dirty=true;}maybeOrderPopup();const key=structure();if((dirty||key!==lastKey)&&!viewMode.transitioning){rebuild();lastKey=key;nextHud=0;}if(!hidden&&now>=nextHud)update();if(settlementNodes)syncSettlementMotion();observation.sync(hidden||orientationBlocked||dartsActive||viewMode.viewing||viewMode.transitioning||
     (ui.menu!==null&&ui.menu!=='service')||ui.floorOpen||!!g.reaction?.activeKind||g.inspection.freezePerformers);
     if(!hidden){
       world.render(now,worldState());observation.capture(now);
@@ -998,7 +1024,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
   rebuild();update();world.render(0,worldState());gameLoop.start();
   // The first frame was drawn above. Animation scheduling must not block startup.
 
-  const result={g,world,canvas,albumArt,viewMode,root:host,get orientationBlocked(){return orientationBlocked;},destroy(){stopped=true;goldenBellVisual.destroy();observation.destroy();dartsController?.destroy?.();finishDarts(false);dayDeskMusic.destroy();mobileSettlement.removeEventListener('change',settlementMediaChanged);if(settlementAudio&&settlementAudio.state!=='closed')void settlementAudio.close().catch(()=>{});gameLoop.destroy();observer.disconnect();host.removeEventListener('click',clickHandler);host.removeEventListener('change',changeHandler);document.removeEventListener('keydown',keyHandler);g.setViewServiceActive(false);g.setViewClosingActive(false);viewMode.destroy();clearActionPresentation();actionImpact.destroy();music.destroy();playStats.destroy();clearInterval(statsRefreshTimer);window.removeEventListener('online',statsResume);document.removeEventListener('visibilitychange',statsVisibility);albumArt.destroy();g.save({onlyDirty:true});world.destroy?.();host.remove();}};
+  const result={g,world,canvas,albumArt,viewMode,root:host,get orientationBlocked(){return orientationBlocked;},destroy(){stopped=true;inlineVideo.destroy();goldenBellVisual.destroy();observation.destroy();dartsController?.destroy?.();finishDarts(false);dayDeskMusic.destroy();mobileSettlement.removeEventListener('change',settlementMediaChanged);if(settlementAudio&&settlementAudio.state!=='closed')void settlementAudio.close().catch(()=>{});gameLoop.destroy();observer.disconnect();host.removeEventListener('click',clickHandler);host.removeEventListener('change',changeHandler);document.removeEventListener('keydown',keyHandler);g.setViewServiceActive(false);g.setViewClosingActive(false);viewMode.destroy();clearActionPresentation();actionImpact.destroy();music.destroy();playStats.destroy();clearInterval(statsRefreshTimer);window.removeEventListener('online',statsResume);document.removeEventListener('visibilitychange',statsVisibility);albumArt.destroy();g.save({onlyDirty:true});world.destroy?.();host.remove();}};
   window.simbarGame=g;
   return result;
 }

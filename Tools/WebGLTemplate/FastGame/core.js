@@ -403,8 +403,8 @@ export class SimBarGame{
     j.bookingCareer={...Booking.newCareer(),...(j.bookingCareer||{})};if(j.booking)j.booking={...Booking.newPlan(j.day,0),...j.booking};Booking.sanitize(j.booking,j.bookingCareer);if(j.booking?.day!==j.day)j.booking=null;
     if(!j.session||j.settledSession>0&&j.session===j.settledSession){j.inProgress=false;j.settlementPending=false;j.floorClosing=false;}
     j.musicPauseSession=int(j.musicPauseSession,0,j.session);j.musicPaused=j.musicPaused===true;j.musicPauseIntent=j.musicPauseIntent===true;
-    j.campaignSecondSet=j.campaignSecondSet===true;j.showcaseLineup=sanitizeShowcase(j.showcaseLineup);j.showcaseSelection=normalizeShowcaseSelection(j.showcaseLineup,j.showcaseSelection);
-    if(!j.showcaseSelection)j.showcaseLineup=j.showcaseLineup.filter(id=>!id.startsWith('artist-'));
+    j.campaignSecondSet=j.campaignSecondSet===true;j.showcaseLineup=sanitizeShowcase(j.showcaseLineup,j.showcaseSelection);j.showcaseSelection=normalizeShowcaseSelection(j.showcaseLineup,j.showcaseSelection);
+    if(!j.showcaseSelection)j.showcaseLineup=j.showcaseLineup.filter(id=>!id.startsWith('artist-')&&!id.startsWith('scheduled-'));
     j.festival=Festival.sanitize(j.festival);
     j.inspection=Inspection.sanitize(j.inspection,{session:j.session,day:j.day,owner:this.owner,seed:this._seed});
     if(!j.inProgress||j.floorClosing&&['scheduled','warning'].includes(j.inspection.phase))j.inspection.phase='done';
@@ -496,9 +496,10 @@ export class SimBarGame{
       case'launch': {
         let lockedUsingDefaults=false;
         if(this.phase!=='planning'||!this._activePlan())return this._done(false);
-        const lineup=sanitizeShowcase(p.showcaseLineup);
+        const lineup=sanitizeShowcase(p.showcaseLineup,p.showcaseSelection);
         const selection=normalizeShowcaseSelection(lineup,p.showcaseSelection);
         if((p.showcaseLineup?.length||p.useLineupDefaults===true)&&(!selection||p.showcaseLineup?.length!==lineup.length))return this._done(false,'unavailable');
+        if(selection?.scheduled&&selection.event.venue!==['freebird','ff','petsounds'][this.owner])return this._done(false,'unavailable');
         if(selection){
           const plan=clone(j.booking);
           plan.ticketTier=1;
