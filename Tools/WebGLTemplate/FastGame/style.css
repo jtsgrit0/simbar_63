@@ -1263,3 +1263,12 @@
  .fast-game.micro-inline-video .venue-ui .live-console .live-console-tabs button{min-height:24px;min-width:0}
  .fast-game.micro-inline-video .venue-ui .live-console .live-tab-label{flex-direction:row}
 }
+
+/* Official image-post embed; retain attribution and intrinsic frame height. */
+.showcase-room .monitor-scheduled:not([hidden]){grid-template-columns:minmax(130px,1fr) minmax(348px,1.35fr) minmax(190px,1.1fr)}
+.showcase-room .schedule-poster-image.has-instagram-poster{align-items:stretch;justify-content:flex-start;overflow-x:auto;background:transparent}
+.showcase-room .schedule-poster-embed{min-width:326px;width:100%;display:flex;justify-content:center}
+.showcase-room .schedule-poster-embed iframe{flex:none}
+.showcase-room .schedule-caption-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;line-height:1.4;margin:2px 0;overflow-wrap:anywhere}
+@media(max-width:740px){.showcase-room .monitor-scheduled:not([hidden]){grid-template-columns:minmax(348px,1fr) minmax(190px,1fr)}.showcase-room .schedule-dates{grid-column:1 / -1;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))}.showcase-room .schedule-dates h2{grid-column:1 / -1}}
+@media(max-width:580px){.showcase-room .monitor-scheduled:not([hidden]){grid-template-columns:minmax(0,1fr)}}

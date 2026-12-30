@@ -1,3 +1,4 @@
+import {mountInstagramPoster} from './instagram-poster.js';
 import {SHOWCASE_BANDS,SHOWCASE_LIMIT,showcaseBand,normalizeShowcaseSelection,scheduledSelection} from './showcase.js';
 import {fetchLineupPage,fetchLineupResults} from './lineup-catalog.js';
 import {lineupGenres,genreArtists,genreEvidence,hasLineupGenres} from './lineup-genre-snapshot.js';
@@ -20,6 +21,15 @@ const genreName=(id,t)=>{const row=genres.find(r=>r[0]===id);return row?t(row[1]
 const genreFor=q=>genres.slice(1).find(row=>[row[1],row[2],...(row[3]||[])].some(v=>key(v)===key(q)))?.[0];
 const genreOf=band=>band.genre||'unknown';
 export const isAppleMobile=()=>/iPhone|iPod|iPad/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+export const scheduleDateKST=(now=Date.now())=>new Date(Number(now)+9*60*60*1000).toISOString().slice(0,10);
+export function isUpcomingEvent(event,now=Date.now()){
+  // Official end, or a private conservative expiry if no end was announced.
+  const end=Date.parse(event?.expiresAt||'');
+  if(Number.isFinite(end))return Number(now)<end;
+  const day=Date.parse(String(event?.date||'')+'T06:00:00+09:00');
+  return Number.isFinite(day)&&Number(now)<day+86400000;
+}
+
 export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDefaults,hidePreparation,launch,booking,info}){
   const dialog=document.createElement('section');
   dialog.hidden=true;
@@ -139,30 +149,45 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
       links.innerHTML=ready?lineup.map(id=>'<a href="'+esc(linksByAct.individual[id])+'" data-showcase-youtube-act target="_blank" rel="noopener noreferrer">'+esc(label(id))+'</a>').join(''):'';
     }
   }
-  const todayKST=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-  const venueEvents=()=>scheduledEvents.filter(row=>row.venue===['freebird','ff','petsounds'][owner()]&&row.date>=todayKST()).slice().sort((a,b)=>a.date.localeCompare(b.date)||String(a.start||'').localeCompare(String(b.start||''))||a.title.localeCompare(b.title));
+  const todayKST=()=>scheduleDateKST();
+  const venueEvents=()=>scheduledEvents.filter(row=>row.venue===['freebird','ff','petsounds'][owner()]&&isUpcomingEvent(row)).slice().sort((a,b)=>a.date.localeCompare(b.date)||String(a.start||'').localeCompare(String(b.start||''))||a.title.localeCompare(b.title));
+  let posterCleanup=null,posterEventId='',scheduleRenderedDate='',scheduleRenderedKey='',dateRefreshTimer=null;
+  const clearPoster=()=>{posterCleanup?.();posterCleanup=null;posterEventId='';};
   const currentEvent=()=>venueEvents().find(row=>row.id===scheduleId)||venueEvents()[0];
   const safeURL=value=>typeof value==='string'&&/^https:\/\//.test(value)?value:'';
   function renderSchedule(){
     const panel=dialog.querySelector('.monitor-scheduled');
-    const list=venueEvents(),item=currentEvent();
-    if(!item){panel.innerHTML='<p>'+t('No confirmed events are listed.','\uc608\uc815 \uacf5\uc5f0 \uc815\ubcf4\uac00 \uc5c6\uc2b5\ub2c8\ub2e4.')+'</p>';return;}
+    const date=todayKST(),list=venueEvents(),key=list.map(row=>row.id).join('|'),item=currentEvent();
+    if(!item){clearPoster();scheduleRenderedDate=date;scheduleRenderedKey=key;scheduleId='';importedSchedule=null;panel.innerHTML='<p>'+t('No confirmed events are listed.','\uc608\uc815 \uacf5\uc5f0 \uc815\ubcf4\uac00 \uc5c6\uc2b5\ub2c8\ub2e4.')+'</p>';return;}
     scheduleId=item.id;
+    if(importedSchedule&&importedSchedule.selection.event.id!==item.id)importedSchedule=null;
     const ready=importedSchedule?.selection.event.id===item.id,selection=scheduledSelection(item);
+    const importButton=panel.querySelector('[data-monitor="importSchedule"]'),startButton=panel.querySelector('[data-monitor="startSchedule"]');
+    if(posterEventId===item.id&&scheduleRenderedDate===date&&scheduleRenderedKey===key&&importButton&&startButton){
+      importButton.disabled=!selection||ready;
+      importButton.textContent=ready?(item.kind==='dj'?t('DJ added','DJ \ub4f1\ub85d \uc644\ub8cc'):t('Lineup added','\ub77c\uc778\uc5c5 \ucd94\uac00 \uc644\ub8cc')):(item.kind==='dj'?t('Add DJ','DJ \ub4f1\ub85d'):t('Add full lineup','\ub77c\uc778\uc5c5 \uc804\uccb4 \ucd94\uac00'));
+      startButton.disabled=!ready||!(canLaunch()||canUseLineupDefaults());
+      return;
+    }
+    clearPoster();scheduleRenderedDate=date;scheduleRenderedKey=key;
     const acts=item.acts||[],references=item.videos||[];
     const official=safeURL(item.original||item.source);
     panel.innerHTML='<section class="schedule-dates"><h2>'+t('Upcoming shows','\uc608\uc815 \uacf5\uc5f0')+'</h2>'+list.map(row=>button('scheduleDate',esc(row.date)+' '+esc(row.start||'')+'<small>'+esc(row.title)+'</small>','data-schedule-id="'+esc(row.id)+'" aria-pressed="'+(row.id===item.id)+'"')).join('')+'</section>'+
       '<section class="schedule-poster"><h2>'+esc(item.title)+'</h2><p>'+esc(item.start||'')+' '+esc(item.price||'')+'</p><div class="schedule-poster-image">'+(official?'<a href="'+esc(official)+'" target="_blank" rel="noopener noreferrer"><span>'+t('View the official Instagram poster','\uacf5\uc2dd Instagram \ud3ec\uc2a4\ud130 \ubcf4\uae30')+'</span></a>':'<span>'+t('Official poster unavailable','\uacf5\uc2dd \ud3ec\uc2a4\ud130 \ubbf8\ud655\uc778')+'</span>')+'</div>'+
+      (item.captionPreview?'<p class="schedule-caption-preview">'+esc(item.captionPreview)+'</p>':'')+
       (official?'<a href="'+esc(official)+'" target="_blank" rel="noopener noreferrer">'+t('Official source','\uacf5\uc2dd \ucd9c\ucc98')+' '+esc(item.sourceAccount||'Instagram')+'</a>':'')+
       (item.officialNotes?'<p>'+esc(t('See the official event announcement for details.',item.officialNotes))+'</p>':'')+'</section>'+
-      '<section class="schedule-lineup"><h2>'+t('Confirmed lineup','\ud655\uc778\ub41c \ub77c\uc778\uc5c5')+'</h2><ol>'+acts.map(act=>'<li><small>'+esc((act.date&&act.date!==item.date?act.date+' ':'')+(act.time||''))+'</small><strong>'+esc(act.name)+'</strong>'+(item.kind==='live'&&!act.videoId?' <em>'+t('Video pending verification','\uc601\uc0c1 \ud655\uc778 \uc911')+'</em>':'')+'</li>').join('')+'</ol>'+
+      '<section class="schedule-lineup"><h2>'+(item.kind==='dj'?'DJ':t('Confirmed lineup','\ud655\uc778\ub41c \ub77c\uc778\uc5c5'))+'</h2><ol>'+acts.map(act=>'<li><small>'+esc((act.date&&act.date!==item.date?act.date+' ':'')+(act.time||''))+'</small><strong>'+esc(act.name)+'</strong>'+(item.kind==='live'&&!act.videoId?' <em>'+t('Video pending verification','\uc601\uc0c1 \ud655\uc778 \uc911')+'</em>':'')+'</li>').join('')+'</ol>'+
       (item.kind==='dj'&&item.theme?'<p>'+esc(item.theme)+'</p>':'')+
       (item.kind==='dj'?'<h3>'+t('DJ YouTube videos (not the performance itself)','DJ YouTube \uc601\uc0c1 (\uc2e4\uc81c \uacf5\uc5f0\uacfc \ubcc4\ub3c4)')+'</h3><ol>'+(references.length?references.map(ref=>'<li>'+esc(ref.name)+' <small>'+esc(ref.title||'')+'</small></li>').join(''):'<li>'+t('YouTube videos pending verification','YouTube \uc601\uc0c1 \ud655\uc778 \uc911')+'</li>')+'</ol>':'')+
       (item.selectionNote?'<p>'+esc(t(item.selectionNote,'\uacf5\uc5f0 \uacf5\uc9c0\uc5d0 \uac1c\ubcc4 \uc544\ud2f0\uc2a4\ud2b8\uba85\uc774 \uc5c6\uc5b4 \uc7a5\ub974\uc640 \uc2dc\ub300\ub97c \uae30\uc900\uc73c\ub85c \uc120\uc815\ud55c YouTube \uc601\uc0c1\uc785\ub2c8\ub2e4. \uc2e4\uc81c \uc120\uace1 \ubaa9\ub85d\uc774 \uc544\ub2d9\ub2c8\ub2e4.'))+'</p>':'')+(item.orderUnconfirmed?'<p>'+t('Actual performance order not confirmed.','\uc2e4\uc81c \uacf5\uc5f0 \uc21c\uc11c \ubbf8\ud655\uc778')+'</p>':'')+(item.lineupPartial?'<p>'+t('Lineup information is incomplete.','\ub77c\uc778\uc5c5 \uc77c\ubd80\ub9cc \ud655\uc778\ub428')+'</p>':'')+
-      button('importSchedule',ready?t('Lineup added','\ub77c\uc778\uc5c5 \ucd94\uac00 \uc644\ub8cc'):t('Add full lineup','\ub77c\uc778\uc5c5 \uc804\uccb4 \ucd94\uac00'),(!selection||ready?'disabled':''))+
+      button('importSchedule',ready?(item.kind==='dj'?t('DJ added','DJ \ub4f1\ub85d \uc644\ub8cc'):t('Lineup added','\ub77c\uc778\uc5c5 \ucd94\uac00 \uc644\ub8cc')):(item.kind==='dj'?t('Add DJ','DJ \ub4f1\ub85d'):t('Add full lineup','\ub77c\uc778\uc5c5 \uc804\uccb4 \ucd94\uac00')),(!selection||ready?'disabled':''))+
       button('startSchedule',t('Start show','\uacf5\uc5f0 \uc2dc\uc791'),(!ready||!(canLaunch()||canUseLineupDefaults())?'disabled':''))+'</section>';
+    posterEventId=item.id;
+    posterCleanup=mountInstagramPoster(panel.querySelector('.schedule-poster-image'),item,t);
   }
   function draw(){
+    clearPoster();
     const [,en,ko,art,face,enLine,koLine]=owners[owner()]||owners[2];
     dialog.dataset.owner=art;
     const details=info();
@@ -198,7 +223,8 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     dialog.querySelector('.monitor-disclaimer').hidden=panel!=='lineup';
     const fallback=dialog.querySelector('.monitor-video-fallback');
     fallback.hidden=panel!=='lineup'||!prepared||order().length<2;
-    if(panel==='scheduled'){if(lastPanel!==panel||lastReady!==details.ready)renderSchedule();}
+    if(panel!=='scheduled'&&posterEventId)clearPoster();
+    if(panel==='scheduled'){if(lastPanel!==panel||lastReady!==details.ready||scheduleRenderedDate!==todayKST()||scheduleRenderedKey!==venueEvents().map(row=>row.id).join('|'))renderSchedule();}
     else if(panel==='booking'){
       const markup=booking(),signature=markup+'|'+details.ready;
       if(bookingSignature!==signature){
@@ -273,7 +299,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     }else if(act==='importSchedule'){
       importedSchedule=scheduledSelection(currentEvent());renderSchedule();return;
     }else if(act==='startSchedule'){
-      if(!importedSchedule||!(canLaunch()||canUseLineupDefaults()))return;
+      if(!importedSchedule||importedSchedule.selection.event.id!==currentEvent()?.id||!isUpcomingEvent(currentEvent())||!(canLaunch()||canUseLineupDefaults())){importedSchedule=null;renderSchedule();return;}
       launch(importedSchedule.lineup,importedSchedule.selection,!canLaunch());return;
     }else if(act==='toggle'){
       const j=selected.indexOf(id);
@@ -309,12 +335,13 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     open(){
       if(!dialog.hidden){update();return;}
       dialog.hidden=false;draw();queueSearch();
+      clearInterval(dateRefreshTimer);dateRefreshTimer=setInterval(()=>{if(!dialog.hidden&&tab==='scheduled'&&(scheduleRenderedDate!==todayKST()||scheduleRenderedKey!==venueEvents().map(row=>row.id).join('|')))update();},10000);
       if(order().length&&!prepared)changed();
     },
-    close(){dialog.hidden=true;stopSearch();},
+    close(){clearPoster();clearInterval(dateRefreshTimer);dateRefreshTimer=null;dialog.hidden=true;stopSearch();},
     update,
     setInert(value){dialog.inert=value;},
-    reset(){revision++;stopSearch();picked.clear();remote=[];searchState='';pageIndex=0;selected=[];query='';genre='all';tab='lineup';scheduleId='';importedSchedule=null;externalAudio=false;prepared=null;showSearchLinks=false;lastReady=null;},
+    reset(){clearPoster();scheduleRenderedDate='';scheduleRenderedKey='';revision++;stopSearch();picked.clear();remote=[];searchState='';pageIndex=0;selected=[];query='';genre='all';tab='lineup';scheduleId='';importedSchedule=null;externalAudio=false;prepared=null;showSearchLinks=false;lastReady=null;},
     get active(){return !dialog.hidden;},
     get externalAudio(){return externalAudio;}
   };
