@@ -316,7 +316,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     if(['pause','lobby','next','retry','start','continue'].includes(action))clearActionPresentation();
     syncPourMotion();dirty=true;return result;
   };
-  let dartsController=null,dartsPromise=null,dartsActive=false,dartsOwnsPause=false,dartsRotation=null,dartsMount=null,dartsOpenNonce=0;
+  let dartsController=null,dartsPromise=null,dartsActive=false,dartsOpening=false,dartsOwnsPause=false,dartsRotation=null,dartsMount=null,dartsOpenNonce=0;
   const dartsEntry=()=>hudRoot.querySelector('.petsounds-darts-entry');
   const applyDartsInert=()=>{
     for(const layer of[canvas,hudRoot,ref,css])layer.inert=orientationBlocked||dartsActive;
@@ -327,7 +327,7 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     dartsActive=false;dartsOpenNonce++;dartsRotation?.disconnect();dartsRotation=null;
     applyDartsInert();
     if(dartsOwnsPause&&g.playing&&g.owner===2&&g.pauseReason==='darts')run('resume');
-    dartsOwnsPause=false;dirty=true;
+    dartsOwnsPause=false;inlineVideo.resumeFromDarts((g.playing||g.closing)&&!orientationBlocked&&!stopped);dirty=true;
     if(refocus&&!stopped&&!orientationBlocked)dartsEntry()?.focus({preventScroll:true});
   };
   function loadDarts(){
@@ -343,8 +343,11 @@ export async function startGame({root,assetsBase='./FastGame/art/',resolveArtUrl
     }).catch(error=>{link.remove();dartsPromise=null;throw error;});
     return dartsPromise;
   }
-  function openDarts(){
-    if(dartsActive||orientationBlocked||g.owner!==2||!g.playing||viewMode.viewing||viewMode.transitioning||ui.menu&&ui.menu!=='service')return;
+  async function openDarts(){
+    if(dartsActive||dartsOpening||orientationBlocked||g.owner!==2||!g.playing||viewMode.viewing||viewMode.transitioning||ui.menu&&ui.menu!=='service')return;
+    dartsOpening=true;
+    try{await inlineVideo.suspendForDarts();}finally{dartsOpening=false;}
+    if(stopped||orientationBlocked||g.owner!==2||!g.playing||dartsActive){inlineVideo.resumeFromDarts(!stopped&&(g.playing||g.closing)&&!orientationBlocked);return;}
     dartsOwnsPause=!g.paused;dartsActive=true;
     if(dartsOwnsPause)run('pause',{reason:'darts'});
     music.suspend();applyDartsInert();
