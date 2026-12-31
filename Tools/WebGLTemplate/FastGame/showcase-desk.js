@@ -30,6 +30,35 @@ export function isUpcomingEvent(event,now=Date.now()){
   return Number.isFinite(day)&&Number(now)<day+86400000;
 }
 
+
+/* Birthday decoration from the approved Cherry Aftershow design. */
+function edisonConfetti(){
+  const colors=['#a82d50','#e24b78','#f18a9e','#ffe1ad','#b77a48','#f8b977'];
+  let seed=721;
+  const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+  const parts=[];
+  for(let side=0;side<2;side++){
+    for(let i=0;i<37;i++){
+      const color=colors[i%colors.length],w=3+Math.round(rand()*5),h=5+Math.round(rand()*7);
+      const x=(side?530:108)+Math.round((rand()-.5)*22),y=(side?173:156)+Math.round((rand()-.5)*15);
+      const dx=Math.round((rand()-.5)*158),dy=-Math.round(42+rand()*113);
+      const endX=dx+Math.round((rand()-.5)*44),endY=Math.round(126+rand()*95);
+      const spin=Math.round((rand()>.5?1:-1)*(280+rand()*520));
+      const delay=(1.05+(i%3)*.13+rand()*.2).toFixed(2),duration=(2.55+rand()*1.6).toFixed(2);
+      const shape=i%4===0?'<path d="M0 0 Q'+w+' '+Math.round(h/2)+' 0 '+h+'" fill="none" stroke="'+color+'" stroke-width="2.5" stroke-linecap="square"/>':'<path d="M0 0 L'+w+' 1 L'+Math.max(1,w-2)+' '+h+' L0 '+Math.max(1,h-2)+' Z" fill="'+color+'"/>';
+      parts.push('<g transform="translate('+x+' '+y+')"><g class="edison-confetti-piece" style="--dx:'+dx+'px;--dy:'+dy+'px;--end-x:'+endX+'px;--end-y:'+endY+'px;--spin:'+spin+'deg;--delay:'+delay+'s;--duration:'+duration+'s">'+shape+'</g></g>');
+    }
+  }
+  return '<svg class="edison-birthday-confetti" viewBox="0 0 640 360" aria-hidden="true" focusable="false">'+parts.join('')+'</svg>';
+}
+function planningRoomArtwork(art,asset,label,birthdayAnimation){
+  const base='<img class="monitor-office-art" src="'+esc(asset('office/desk-'+art+'.png'))+'" alt="'+esc(label)+'">';
+  if(art!=='edison')return base;
+  return '<div class="edison-birthday-scene">'+base+
+    '<img class="edison-birthday-overlay" src="'+esc(asset('office/edison-birthday-overlay.png'))+'" alt="HAPPY BIRTHDAY, EDISON" draggable="false">'+
+    '<span class="edison-birthday-candle" aria-hidden="true"></span>'+(birthdayAnimation?edisonConfetti():'')+'</div>';
+}
+
 export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDefaults,hidePreparation,launch,booking,info}){
   const dialog=document.createElement('section');
   dialog.hidden=true;
@@ -39,6 +68,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
   let tab='lineup',scheduleId='',importedSchedule=null,locale='',ownerAt=-1,bookingSignature='',operationSignature='';
   let selected=[],genre='all',query='',prepared=null,externalAudio=false,revision=0,showSearchLinks=false;
   let lastReady=null,lastPanel=null;
+  let birthdayShown=false;
   const picked=new Map();
   const directoryCount=8234,pageSize=20,alphabeticalCursorBase=1_000_000;
   const browsing=()=>!query.trim()&&genre==='all';
@@ -190,12 +220,14 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
     clearPoster();
     const [,en,ko,art,face,enLine,koLine]=owners[owner()]||owners[2];
     dialog.dataset.owner=art;
+    const birthdayAnimation=art==='edison'&&!birthdayShown;
+    if(art==='edison')birthdayShown=true;
     const details=info();
     dialog.setAttribute('aria-label',t('Planning room','\uae30\ud68d\uc2e4'));
     dialog.innerHTML='<nav class="monitor-room-tabs" aria-label="'+t('Planning sections','\uae30\ud68d\uc2e4 \uba54\ub274')+'">'+
       '<div class="monitor-room-nav">'+button('tab',t("Today's lineup",'\uc624\ub298\uc758 \ub77c\uc778\uc5c5'),'data-room-tab="lineup"')+button('tab',t('Upcoming shows','\uc608\uc815 \uacf5\uc5f0'),'data-room-tab="scheduled"')+(hidePreparation()?'':button('tab',t('Show prep','\uacf5\uc5f0 \uc900\ube44'),'data-room-tab="booking"'))+'<button type="button" data-action="ui:staff">'+t('Staff','\uc9c1\uc6d0')+'</button><button type="button" data-action="ui:upgrades">'+t('Facilities','\uc2dc\uc124')+'</button></div>'+
       '<div class="monitor-header-actions"><strong class="monitor-day" data-monitor-day></strong><strong class="monitor-count"></strong><button type="button" data-action="ui:language">'+t('Korean','ENGLISH')+'</button><button type="button" data-action="lobby">'+t('Save / Lobby','\uc800\uc7a5 / \ub85c\ube44')+'</button></div></nav>'+
-      '<div class="monitor-scene monitor-pane" data-monitor-pane="lineup"><section class="monitor-illustration"><img class="monitor-office-art" src="'+esc(asset('office/desk-'+art+'.png'))+'" alt="'+esc(t(en,ko)+' '+t('booking office','\uae30\ud68d\uc2e4'))+'"><div class="monitor-speech"><img src="'+esc(asset(face))+'" alt=""><div><strong>'+esc(t(en,ko))+'</strong><p>'+esc(t(enLine,koLine))+'</p></div></div></section>'+
+      '<div class="monitor-scene monitor-pane" data-monitor-pane="lineup"><section class="monitor-illustration">'+planningRoomArtwork(art,asset,t(en,ko)+' '+t('booking office','\uae30\ud68d\uc2e4'),birthdayAnimation)+'<div class="monitor-speech"><img src="'+esc(asset(face))+'" alt=""><div><strong>'+esc(t(en,ko))+'</strong><p>'+esc(t(enLine,koLine))+'</p></div></div></section>'+
       '<section class="monitor-terminal"><div class="monitor-bezel">MONITOR 01 / LIVE CUE</div><div class="monitor-search"><input data-monitor-query type="search" maxlength="70" placeholder="'+t('Name, initials or genre','\ud55c\uae00\u00b7\uc601\ubb38\u00b7\uc22b\uc790 / \ud300\uba85\u00b7\ucd08\uc131\u00b7\uc7a5\ub974')+'" aria-label="'+t('Search band name, initials or genre','\ud300\uba85\u00b7\ucd08\uc131\u00b7\uc7a5\ub974 \uac80\uc0c9')+'">'+button('clear',t('Clear','\uc9c0\uc6b0\uae30'))+button('tab',t('Upcoming','\uc608\uc815 \uacf5\uc5f0'),'data-room-tab="scheduled"')+'</div>'+
       '<div class="monitor-genres" role="group" aria-label="'+t('Genres','\uc7a5\ub974')+'">'+button('genre',genreName('all',t),'data-genre="all"')+
       '<select data-genre-detail aria-label="'+t('Detailed genre','\uc138\ubd80 \uc7a5\ub974')+'"><option value="">'+t('More genres','\uc138\ubd80 \uc7a5\ub974')+'</option>'+
@@ -338,7 +370,7 @@ export function createShowcaseDesk({host,t,asset,owner,canLaunch,canUseLineupDef
       clearInterval(dateRefreshTimer);dateRefreshTimer=setInterval(()=>{if(!dialog.hidden&&tab==='scheduled'&&(scheduleRenderedDate!==todayKST()||scheduleRenderedKey!==venueEvents().map(row=>row.id).join('|')))update();},10000);
       if(order().length&&!prepared)changed();
     },
-    close(){clearPoster();clearInterval(dateRefreshTimer);dateRefreshTimer=null;dialog.hidden=true;stopSearch();},
+    close(){birthdayShown=false;clearPoster();clearInterval(dateRefreshTimer);dateRefreshTimer=null;dialog.hidden=true;stopSearch();},
     update,
     setInert(value){dialog.inert=value;},
     reset(){clearPoster();scheduleRenderedDate='';scheduleRenderedKey='';revision++;stopSearch();picked.clear();remote=[];searchState='';pageIndex=0;selected=[];query='';genre='all';tab='lineup';scheduleId='';importedSchedule=null;externalAudio=false;prepared=null;showSearchLinks=false;lastReady=null;},
