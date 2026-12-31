@@ -1294,3 +1294,8 @@
 @media(max-width:560px){.edison-birthday-scene{width:min(100%,355.55px);margin-inline:auto}}
 @media(max-height:525px) and (min-width:561px){.edison-birthday-scene{width:min(100%,clamp(252.44px,85.33vh,364.44px));margin-inline:auto}}
 @media(prefers-reduced-motion:reduce){.edison-birthday-candle,.edison-confetti-piece{animation:none}.edison-birthday-confetti{display:none}}
+
+/* The lobby accessory and celebration occupy only the Edison portrait slot. */
+.fast-game .owner-card .lobby-edison-headband,.fast-game .owner-card .lobby-edison-confetti{position:absolute;left:10px;top:19px;width:400px;height:350px;pointer-events:none;overflow:hidden;image-rendering:pixelated}
+.fast-game .owner-card .lobby-edison-headband image{image-rendering:pixelated}
+.fast-game .owner-card .lobby-edison-confetti .edison-confetti-piece{animation-delay:calc(var(--delay) - var(--lobby-birthday-age,0s))}

@@ -32,7 +32,7 @@ export function isUpcomingEvent(event,now=Date.now()){
 
 
 /* Birthday decoration from the approved Cherry Aftershow design. */
-function edisonConfetti(){
+export function edisonConfetti(){
   const colors=['#a82d50','#e24b78','#f18a9e','#ffe1ad','#b77a48','#f8b977'];
   let seed=721;
   const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
