@@ -19,7 +19,7 @@ import {createActionImpact} from './action-impact.js';
 import {createViewMode} from './view-mode.js';
 import {createBackgroundLoop} from './background-loop.js';
 import {patronPools} from './patron-models.js';
-import {createShowcaseDesk,isAppleMobile,edisonConfetti} from './showcase-desk.js';
+import {createShowcaseDesk,isAppleMobile,edisonConfetti,edisonBalloons} from './showcase-desk.js';
 import {showcaseSet,showcaseBand,showcaseYoutubeUrl,youtubeVideoUrl,youtubeSearchUrl} from './showcase.js';
 import {lineupVideoLinks} from './lineup-video-snapshot.js';
 import {SHOWCASE_MUSIC} from './showcase-music.js';
@@ -48,7 +48,7 @@ function lobbyEdisonBirthday(asset,age){
   const clip='M278 91 L279 78 L287 66 L290 59 L299 56 L313 57 L323 55 L325 46 L329 42 L336 39 L342 30 L342 26 L346 16 L349 22 L350 28 L349 37 L354 37 L361 41 L366 46 L366 56 L371 58 L375 54 L386 52 L394 52 L403 57 L406 64 L405 70 L411 75 L412 81 L405 78 L400 74 L395 75 L385 72 L374 69 L368 65 L357 68 L329 66 L324 68 L315 72 L306 75 L297 80 L291 78 L285 84 Z';
   const band='<svg class="lobby-edison-headband" viewBox="0 0 400 350" aria-hidden="true" focusable="false"><defs><clipPath id="lobby-edison-band-clip"><path d="'+clip+'"/></clipPath></defs><g transform="translate(272 50) rotate(8) scale(1.35) translate(-346 -45)" clip-path="url(#lobby-edison-band-clip)"><image href="'+source+'" x="0" y="0" width="640" height="360"/></g></svg>';
   const burst=age<5.7?'<div class="lobby-edison-confetti" style="--lobby-birthday-age:'+age.toFixed(3)+'s" aria-hidden="true">'+edisonConfetti()+'</div>':'';
-  return band+burst;
+  return band+burst+edisonBalloons('lobby',age);
 }
 
 /** Full native player; every visible action delegates to the shared game rules. */

@@ -1299,3 +1299,11 @@
 .fast-game .owner-card .lobby-edison-headband,.fast-game .owner-card .lobby-edison-confetti{position:absolute;left:10px;top:19px;width:400px;height:350px;pointer-events:none;overflow:hidden;image-rendering:pixelated}
 .fast-game .owner-card .lobby-edison-headband image{image-rendering:pixelated}
 .fast-game .owner-card .lobby-edison-confetti .edison-confetti-piece{animation-delay:calc(var(--delay) - var(--lobby-birthday-age,0s))}
+
+/* The approved letter balloons are decorative and never intercept controls. */
+.edison-birthday-letters{position:absolute;pointer-events:none;user-select:none;z-index:4;overflow:visible;filter:drop-shadow(1px 2px 1.2px #090612e0)}
+.edison-office-letters{inset:0;width:100%;height:100%}
+.fast-game .owner-card .edison-lobby-letters{left:10px;top:19px;width:400px;height:350px}
+.edison-letter-float{transform-box:fill-box;transform-origin:center;animation:edison-letter-float var(--letter-speed) var(--letter-delay) ease-in-out infinite alternate}
+@keyframes edison-letter-float{0%{transform:translate(0,1px) rotate(calc(var(--lean)*-1))}100%{transform:translate(2px,var(--rise)) rotate(var(--lean))}}
+@media(prefers-reduced-motion:reduce){.edison-letter-float{animation:none}}
