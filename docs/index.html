@@ -154,13 +154,27 @@ html[data-simbar-mobile-frame="true"] #game-shell{
           <div class="loading-status"><p>&#44172;&#51076;&#51012; &#48520;&#47084;&#50724;&#45716; &#51473;&#51077;&#45768;&#45796;.</p><span class="loading-en" lang="en">LOADING GAME</span><span class="loading-pulse" aria-hidden="true"></span></div>
         </div>
       </div>
-      <section id="error-panel" role="alert" hidden><div class="error-card"><h2>게임을 불러오지 못했습니다.</h2><p id="error-message"></p><button type="button" onclick="location.reload()">다시 시도 / Try again</button></div></section>
+      <section id="error-panel" role="alert" hidden><div class="error-card"><h2>게임을 불러오지 못했습니다.</h2><p id="error-message"></p><button type="button" id="retry-game-button">다시 시도 / Try again</button></div></section>
     </div>
     <noscript>게임을 실행하려면 JavaScript를 켜 주세요.</noscript>
   </main>
   <script>
     (function(){
       var shell=document.getElementById('game-shell');
+      var retryKey='_sb_boot_retry';
+      function retryGame(automatic){
+        if(!/^https?:$/.test(location.protocol))return false;
+        var url=new URL(location.href);
+        if(automatic&&url.searchParams.has(retryKey))return false;
+        if(!automatic)url.searchParams.delete(retryKey);
+        else url.searchParams.set(retryKey,'1');
+        url.searchParams.set('_sb_boot_reload',String(Date.now()));
+        location.replace(url.href);
+        return true;
+      }
+      document.getElementById('retry-game-button').addEventListener('click',function(){
+        if(!retryGame(false))location.reload();
+      });
       function startupError(message){
         if(shell.dataset.playerState!=='loading')return;
         shell.dataset.playerState='error';
@@ -175,6 +189,7 @@ html[data-simbar-mobile-frame="true"] #game-shell{
       window.simbarPlayerReady.then(function(){clearTimeout(timeout);},function(){clearTimeout(timeout);});
       document.addEventListener('error',function(event){
         if(event.target&&event.target.tagName==='SCRIPT'&&/\/boot\.js$/.test(event.target.src)){
+          if(shell.dataset.playerState==='loading'&&retryGame(true))return;
           startupError('\uac8c\uc784 \ud30c\uc77c\uc744 \ubd88\ub7ec\uc624\uc9c0 \ubabb\ud588\uc2b5\ub2c8\ub2e4. / Could not load game files.');
         }
       },true);
