@@ -1,4 +1,5 @@
 // Decorative only. Does not join collision, seating, or save data.
+const seasonActive = false;
 const christmas = Object.freeze({
   original: {id:'pet-sounds', wall:[42,40], tree:[72,265,378]},
   ff: {id:'ff', wall:[289,41], tree:[61,258,368]},
@@ -48,6 +49,7 @@ export function createSeasonalDecor(doc) {
   });
   const pending=new Map();
   function get(venue) {
+    if(!seasonActive)return null;
     const spec=christmas[venue];
     if(!spec)return null;
     if(!pending.has(venue)){
