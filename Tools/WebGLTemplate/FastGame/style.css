@@ -1283,31 +1283,3 @@
  .fast-game.micro-inline-video .venue-ui .venue-topbar .hud-session{position:absolute;left:0;right:auto;top:calc(max(var(--gear-size),49px) + 3px);width:max-content;max-width:calc(100% - var(--video-width) - 6px)}
 }
 
-/* Vinyl Pop uses the original 640 x 360 office art. */
-.jaiden-birthday-scene{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--monitor-stroke);border-radius:9px;background:var(--monitor-paper);isolation:isolate}
-.jaiden-birthday-scene .monitor-office-art{display:block;width:100%;height:100%;max-height:none;object-fit:fill;border:0;border-radius:0;image-rendering:pixelated}
-.jaiden-birthday-crown,.jaiden-birthday-confetti{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;user-select:none}
-.jaiden-confetti-piece{opacity:0;transform-box:fill-box;transform-origin:center;animation:jaiden-confetti-burst var(--duration) cubic-bezier(.18,.47,.4,1) var(--delay) both}
-@keyframes jaiden-confetti-burst{0%{opacity:0;transform:translate(0,0) rotate(0)}8%{opacity:1}42%{opacity:1;transform:translate(var(--dx),var(--dy)) rotate(calc(var(--spin) * .4))}82%{opacity:.85}100%{opacity:0;transform:translate(var(--end-x),var(--end-y)) rotate(var(--spin))}}
-@media(max-width:560px){.jaiden-birthday-scene{width:min(100%,355.55px);margin-inline:auto}}
-@media(max-height:525px) and (min-width:561px){.jaiden-birthday-scene{width:min(100%,clamp(252.44px,85.33vh,364.44px));margin-inline:auto}}
-@media(prefers-reduced-motion:reduce){.jaiden-confetti-piece{animation:none}.jaiden-birthday-confetti{display:none}}
-
-/* Keep overlays within the Jaiden portrait slot. */
-.fast-game .owner-card .jaiden-lobby-crown,.fast-game .owner-card .lobby-jaiden-confetti{position:absolute;left:10px;top:19px;width:400px;height:350px;pointer-events:none;overflow:hidden;image-rendering:pixelated}
-
-.fast-game .owner-card .lobby-jaiden-confetti .jaiden-confetti-piece{animation-delay:calc(var(--delay) - var(--lobby-birthday-age,0s))}
-
-/* The approved letter balloons are decorative and never intercept controls. */
-.jaiden-birthday-letters{position:absolute;pointer-events:none;user-select:none;z-index:4;overflow:visible;filter:drop-shadow(1px 2px 1.2px #090612e0)}
-.jaiden-office-letters{inset:0;width:100%;height:100%}
-.fast-game .owner-card .jaiden-lobby-letters{left:10px;top:19px;width:400px;height:350px}
-.jaiden-letter-float{transform-box:fill-box;transform-origin:center;animation:jaiden-letter-float var(--letter-speed) var(--letter-delay) ease-in-out infinite alternate}
-@keyframes jaiden-letter-float{0%{transform:translate(0,1px) rotate(calc(var(--lean)*-1))}100%{transform:translate(2px,var(--rise)) rotate(var(--lean))}}
-@media(prefers-reduced-motion:reduce){.jaiden-letter-float{animation:none}}
-
-.jaiden-birthday-crown{z-index:3;overflow:hidden}
-.jaiden-crown-led{animation:jaiden-led-pulse 1.7s ease-in-out infinite alternate;filter:drop-shadow(0 0 1.8px #ff395e)}
-@keyframes jaiden-led-pulse{0%{stroke:#f33356;opacity:.7}100%{stroke:#ff7594;opacity:1}}
-.jaiden-monitor-greeting image{filter:url(#simbar-logo-cutout);mix-blend-mode:screen}
-@media(prefers-reduced-motion:reduce){.jaiden-crown-led{animation:none}}
